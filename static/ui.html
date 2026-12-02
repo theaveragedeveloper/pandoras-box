@@ -79,7 +79,15 @@ document.documentElement.dataset.layout = initialPreferences.layout;
     --gutter: clamp(14px, 2.1vw, 30px);
     --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
-    /* motion tokens — tokenised durations/easings, never inline */
+    /* radius scale - 6/8/12 only (the nav menu keeps its 7px, item 43) */
+    --radius-sm: 6px; --radius-md: 8px; --radius-lg: 12px;
+    /* shadow scale - one menu shadow, one modal shadow */
+    --shadow-menu: 0 8px 24px rgba(0,0,0,.35);
+    --shadow-modal: 0 20px 60px rgba(0,0,0,.5);
+    /* type scale - 11/12/13/14/16/18/22/26 only */
+    --text-xs: 11px; --text-sm: 12px; --text-md: 13px; --text-base: 14px;
+    --text-lg: 16px; --text-xl: 18px; --text-2xl: 22px; --text-3xl: 26px;
+    /* motion tokens - tokenised durations/easings, never inline */
     --dur-fast: 100ms;
     --dur-normal: 150ms;
     --dur-slow: 250ms;
@@ -120,17 +128,29 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   ::selection { background: var(--accent-tint); color: var(--text); }
   ::-webkit-scrollbar { width: 4px; height: 4px; }
   ::-webkit-scrollbar-track { background: var(--panel); }
-  ::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 2px; }
+  ::-webkit-scrollbar-thumb { background: var(--line2); border-radius: var(--radius-sm); }
   ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
   .site-header {
     position: sticky; top: 0; z-index: 5;
     background: var(--header); border-bottom: 1px solid var(--header-line);
   }
   .app-bar {
-    display: grid; grid-template-columns: auto minmax(0, 1fr) clamp(260px, 29vw, 440px);
-    align-items: center; gap: 10px clamp(14px, 2vw, 28px);
-    max-width: var(--content-width); min-height: 70px; margin: auto; padding: 10px var(--gutter);
+    display: grid; grid-template-columns: auto minmax(0, 1fr) clamp(220px, 24vw, 340px);
+    align-items: center; gap: 10px clamp(10px, 1.5vw, 20px);
+    max-width: var(--content-width); min-height: 60px; margin: auto; padding: 8px var(--gutter);
   }
+  /* -- compact header (item 25): the header is thinner than the
+     70px it was, and it compacts a little more once scrolled down,
+     expanding again at the top. Nav, dropdowns and search stay
+     working — only heights and the brand mark shrink. */
+  .site-header.compact .app-bar { min-height: 44px; padding: 4px var(--gutter); }
+  .site-header.compact .mark { width: 22px; height: 24px; }
+  .site-header.compact .brand .name { font-size: 18px; }
+  .site-header.compact .brand .sub { display: none; }
+  .site-header.compact .views a { min-height: 36px; }
+  .site-header.compact .nav-toggle { min-height: 36px; }
+  .site-header.compact #q { min-height: 36px; }
+  .site-header.compact #go { min-height: 36px; }
   .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
   .mark { width: 34px; height: 36px; flex: none; object-fit: contain; }
   .brand .name { font-weight: 700; font-size: clamp(19px, 1.8vw, 23px); letter-spacing: -.035em; }
@@ -163,7 +183,7 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   #searchrow { display: flex; gap: 8px; min-width: 0; }
   #q {
     width: 100%; min-height: 44px; padding: 10px 42px 10px 36px; font-size: 16px;
-    font-family: inherit; border-radius: 7px;
+    font-family: inherit; border-radius: var(--radius-sm);
     border: 1px solid var(--line2); background: var(--bg); color: var(--text);
     outline: none; transition: border-color var(--dur-normal) var(--ease-standard), box-shadow var(--dur-normal) var(--ease-standard);
   }
@@ -172,7 +192,7 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   #go { min-height: 44px; padding-inline: 14px; font-size: 14px; }
   /* -- library view: its own search box, library sources only ---- */
   #library-search { display: flex; gap: 8px; max-width: 640px; margin: 0 0 12px; }
-  #library-q { flex: 1; min-width: 0; min-height: 44px; padding: 10px 12px; font-size: 16px; font-family: inherit; border-radius: 7px; border: 1px solid var(--line2); background: var(--bg); color: var(--text); outline: none; }
+  #library-q { flex: 1; min-width: 0; min-height: 44px; padding: 10px 12px; font-size: 16px; font-family: inherit; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--bg); color: var(--text); outline: none; }
   #library-q:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-tint); }
   /* -- command center tiles ------------------------------------------- */
   #main { max-width: var(--content-width); margin: 0 auto; padding: 0 var(--gutter) 36px; }
@@ -180,26 +200,91 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   .page-heading h1 { margin: 0; font-size: clamp(25px, 3vw, 34px); font-weight: 720; letter-spacing: -.035em; }
   #settings-view { padding-top: 26px; }
   .views {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px;
+    display: flex; flex-wrap: nowrap; align-items: center; gap: 2px 4px;
     min-width: 0;
   }
   .views a {
     display: inline-flex; align-items: center; justify-content: center;
-    min-height: 44px; max-width: 100%; padding: 6px clamp(6px, .75vw, 12px);
+    min-height: 44px; max-width: 100%; padding: 6px clamp(5px, .6vw, 9px);
     color: var(--muted); font: 600 14px/1.2 var(--sans);
     text-decoration: none; white-space: nowrap;
-    border: 1px solid transparent; border-radius: 7px; background: none; cursor: pointer;
+    border: 1px solid transparent; border-radius: var(--radius-sm); background: none; cursor: pointer;
   }
   .views a:hover { color: var(--text); border-color: var(--header-line); }
   .views a[aria-current="page"] {
     color: var(--accent); background: var(--accent-tint); border-color: var(--accent-dim);
   }
+  .views .nav-toggle[aria-current="page"] {
+    color: var(--accent); background: var(--accent-tint); border-color: var(--accent-dim);
+  }
+  /* Nav dropdowns (2026-11-28): each top-nav item opens a menu of
+     the destinations under it. The menu opens on hover, on focus,
+     or on the toggle button (touch/keyboard); Escape or an outside
+     click closes it. Same look as the nav links and the panels.
+     (2026-12-02, item 45): the label and the chevron are ONE
+     button (.nav-toggle). The old split — a label link plus a
+     separate caret button — let the word navigate while only the
+     arrow opened the menu. Clicking anywhere on the toggle opens
+     the menu; the page itself is the first link in the menu. */
+  .nav-item { position: relative; display: inline-flex; align-items: center; }
+  .nav-item > .nav-toggle {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    min-height: 44px; padding: 6px clamp(5px, .6vw, 9px);
+    color: var(--muted); font: 600 14px/1.2 var(--sans); white-space: nowrap;
+    background: none; border: 1px solid transparent; border-radius: var(--radius-sm); cursor: pointer;
+  }
+  .nav-item > .nav-toggle:hover { color: var(--text); border-color: var(--header-line); }
+  /* Chevron (2026-11-30, item 43): a small CSS chevron, not the
+     down-triangle text glyph — Inter has no glyph for U+25BE, so
+     it rendered in a fallback font and looked clunky. The chevron
+     turns up while its menu is open. */
+  .nav-item > .nav-toggle .nav-chevron {
+    width: 7px; height: 7px; flex: none;
+    border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+    transform: rotate(45deg);
+    transition: transform var(--dur-normal) var(--ease-standard);
+  }
+  .nav-item:hover > .nav-toggle .nav-chevron, .nav-item:focus-within > .nav-toggle .nav-chevron,
+  .nav-item.open > .nav-toggle .nav-chevron { transform: rotate(225deg); }
+  /* Menu (2026-11-30, item 43): fades and slides in instead of
+     snapping open — visibility flips after the fade-out so the
+     close is smooth too, and immediately on open. Same triggers
+     as before (hover, focus-within, .open from the toggle click);
+     the radius and item padding are tightened to match the rest
+     of the bar. */
+  .nav-menu {
+    position: absolute; top: calc(100% + 4px); left: 0; z-index: 40;
+    min-width: 230px; padding: 6px; margin: 0; list-style: none;
+    background: var(--panel); border: 1px solid var(--line2); border-radius: 7px;
+    box-shadow: var(--shadow-menu);
+    visibility: hidden; opacity: 0; transform: translateY(-4px); pointer-events: none;
+    transition: opacity var(--dur-normal) var(--ease-standard), transform var(--dur-normal) var(--ease-standard),
+      visibility 0s linear var(--dur-normal);
+  }
+  .nav-item:hover .nav-menu, .nav-item:focus-within .nav-menu, .nav-item.open .nav-menu {
+    visibility: visible; opacity: 1; transform: translateY(0); pointer-events: auto;
+    transition: opacity var(--dur-normal) var(--ease-standard), transform var(--dur-normal) var(--ease-standard),
+      visibility 0s;
+  }
+  .nav-menu a {
+    display: block; padding: 7px 10px; border-radius: var(--radius-sm);
+    color: var(--text); font: 600 14px/1.3 var(--sans); text-decoration: none; white-space: nowrap;
+  }
+  .nav-menu a:hover { background: var(--accent-tint); }
+  .nav-menu a[aria-current="page"] { color: var(--accent); background: var(--accent-tint); }
+  #power-view { padding-top: 26px; }
+  #power-view .power-table { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
+  #power-view .power-table th, #power-view .power-table td { padding: 6px 8px; text-align: left; font-size: 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  #power-view .power-table th { color: var(--muted); font-size: 12px; }
+  #power-view .power-table input { margin-bottom: 0; }
+  #power-view .power-result { font-size: var(--text-lg); line-height: 1.5; margin: 0 0 8px; }
+  #power-view .power-result strong { font-weight: 700; }
   .view-label-phone { display: none; }
   .search-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 18px; min-height: 49px; }
   .source-filter { display: flex; align-items: center; min-width: 0; max-width: 100%; }
   #search-source {
     width: min(200px, 100%); min-width: 0; padding: 6px 12px; border: 1px solid transparent;
-    border-radius: 6px; color: var(--text); background: var(--bg);
+    border-radius: var(--radius-sm); color: var(--text); background: var(--bg);
     font: inherit; font-weight: 600; cursor: pointer;
   }
   #search-source:hover { border-color: var(--line2); }
@@ -218,7 +303,7 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   .appearance-options { display: grid; grid-template-columns: 1fr minmax(125px, 1fr); gap: 8px 12px; align-items: center; font-size: 14px; }
   .appearance-options select {
     min-width: 0; min-height: 44px; padding: 6px 8px; border: 1px solid var(--line2);
-    border-radius: 7px; background: var(--bg); color: var(--text); font: inherit;
+    border-radius: var(--radius-sm); background: var(--bg); color: var(--text); font: inherit;
   }
   .settings-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .settings-status { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
@@ -233,12 +318,12 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   #readiness-form label { display: grid; gap: 4px; font-size: 13px; }
   #readiness-form input {
     min-width: 0; padding: 7px 8px; font: inherit; color: var(--text);
-    border: 1px solid var(--line2); border-radius: 6px; background: var(--bg);
+    border: 1px solid var(--line2); border-radius: var(--radius-sm); background: var(--bg);
   }
   #readiness-form label:first-child { flex: 1 1 160px; min-width: 0; }
   .sharing-options { border: 1px solid var(--line); padding: 8px 12px; margin: 0 0 10px; }
   .sharing-options legend { padding: 0 4px; font-size: 13px; }
-  .readiness-probe { display: block; width: 100%; height: 190px; border: 1px solid var(--line); border-radius: 8px; }
+  .readiness-probe { display: block; width: 100%; height: 190px; border: 1px solid var(--line); border-radius: var(--radius-md); }
   #bookmarks { --home-normal-top: 18px; --home-normal-bottom: 18px; gap: 8px; padding: 18px 20px; }
   .quick-access-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; }
   #tile-saved { min-width: 0; }
@@ -333,9 +418,9 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   /* -- daily briefing ---------------------------------------------------- */
   #briefing { scroll-margin-top: 88px; }
   .briefing-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
-  .brief-tile { min-width: 0; background: var(--panel2); border: 1px solid var(--line); border-radius: 9px; padding: 12px 14px; }
+  .brief-tile { min-width: 0; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 12px 14px; }
   .brief-tile-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-  .brief-tile-head h3 { margin: 0; font-size: 15px; }
+  .brief-tile-head h3 { margin: 0; font-size: var(--text-lg); }
   .brief-tile.collapsed .brief-body, .brief-tile.collapsed .brief-foot { display: none; }
   .brief-body p { margin: 0 0 8px; }
   .brief-body p:last-child { margin-bottom: 0; }
@@ -347,17 +432,17 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   .brief-foot { margin-top: 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .brief-status { font-size: 13px; color: var(--muted); }
   #launchers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr)); gap: 16px; }
-  .launcher { min-width: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line2); border-radius: 9px; }
+  .launcher { min-width: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line2); border-radius: var(--radius-md); }
   .launch-action {
     position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; gap: 14px;
-    width: 100%; min-height: 124px; padding: 16px; border: 0; border-radius: 8px;
+    width: 100%; min-height: 124px; padding: 16px; border: 0; border-radius: var(--radius-md);
     color: var(--text); background: transparent; text-align: left; text-decoration: none; font: inherit; cursor: pointer;
   }
   .launch-action:hover { background: var(--panel2); }
   .launch-action:focus-visible { outline-offset: -3px; }
-  .launch-action > .icon:first-of-type { font-size: 25px; color: var(--accent); }
+  .launch-action > .icon:first-of-type { font-size: var(--text-3xl); color: var(--accent); }
   .launch-copy { flex: 1; min-width: 0; display: grid; gap: 4px; }
-  .launch-copy strong { font-size: 21px; letter-spacing: -.025em; }
+  .launch-copy strong { font-size: var(--text-2xl); letter-spacing: -.025em; }
   .launch-copy small { color: var(--muted); font-size: 14px; line-height: 1.4; }
   .launch-extras { border-top: 1px solid var(--line); padding: 0 12px; }
   .launch-extras summary { min-height: 44px; padding: 12px 4px; color: var(--muted); font-size: 13px; cursor: pointer; }
@@ -370,23 +455,23 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   [data-theme="daylight"] .map-art { filter: invert(1) hue-rotate(180deg); opacity: .46; }
   [data-layout="compact"] .launch-action { min-height: 66px; padding: 12px 16px; }
   [data-layout="compact"] .launch-copy small, [data-layout="compact"] .map-art { display: none; }
-  [data-layout="compact"] .launch-copy strong { font-size: 17px; }
-  [data-layout="compact"] .launch-action > .icon { font-size: 19px; }
+  [data-layout="compact"] .launch-copy strong { font-size: var(--text-xl); }
+  [data-layout="compact"] .launch-action > .icon { font-size: var(--text-xl); }
   .library-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
   #tile-library .library-header h2, #bookmarks h2 {
     gap: 9px; margin: 0; padding: 0; border: 0; align-items: center;
-    font-size: 24px; letter-spacing: -.025em;
+    font-size: var(--text-2xl); letter-spacing: -.025em;
   }
   .library-headings { display: grid; grid-template-columns: minmax(0, 1fr) var(--status-width) 21px; gap: 12px; padding: 7px 8px; color: var(--muted); font-size: 14px; border-bottom: 1px solid var(--line2); }
   .tile {
     background: var(--panel); border: 1px solid var(--line);
-    min-width: 0; border-radius: 7px;
+    min-width: 0; border-radius: var(--radius-sm);
     padding: 14px 16px; min-height: 146px;
     display: flex; flex-direction: column;
     transition: border-color var(--dur-normal) var(--ease-standard);
   }
   .tile h2 {
-    margin: 0 0 10px 0; font-size: 17px; font-weight: 680; color: var(--text);
+    margin: 0 0 10px 0; font-size: var(--text-xl); font-weight: 680; color: var(--text);
     display: flex; align-items: baseline;
     padding-bottom: 8px; border-bottom: 1px solid var(--line);
   }
@@ -396,7 +481,7 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   :is(.btn, .result-primary, .bookmark-toggle) {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
     min-height: 36px; padding: 7px 12px; border: 1px solid var(--line2);
-    border-radius: 7px; background: var(--panel); color: var(--text);
+    border-radius: var(--radius-sm); background: var(--panel); color: var(--text);
     font: 650 13px/1.35 var(--sans); text-align: center;
     text-decoration: none; cursor: pointer;
     transition: background var(--dur-normal) var(--ease-standard), border-color var(--dur-normal) var(--ease-standard);
@@ -414,7 +499,7 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   .src {
     display: grid; grid-template-columns: 28px minmax(0, 1fr) var(--status-width) 21px;
     align-items: center; gap: 16px 14px; padding: 11px 8px; min-height: 66px;
-    font-size: 17px; border-bottom: 1px solid var(--line2);
+    font-size: var(--text-xl); border-bottom: 1px solid var(--line2);
     color: var(--text); text-decoration: none;
     transition: background var(--dur-normal) var(--ease-standard);
   }
@@ -440,9 +525,9 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   .locrow:hover { background: var(--panel2); }
   .locrow a { flex: 1; min-width: 0; color: var(--text); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
   .locrow a:hover { color: var(--accent); }
-  .locrow .del { color: var(--muted); background: none; border: none; cursor: pointer; font-size: 15px; padding: 0 2px; }
+  .locrow .del { color: var(--muted); background: none; border: none; cursor: pointer; font-size: var(--text-lg); padding: 0 2px; }
   .locrow .del:hover { color: var(--danger); }
-  .empty { color: var(--muted); font-size: 13px; line-height: 1.6; padding: 4px 0; }
+  .empty-state { color: var(--muted); font-size: var(--text-md); line-height: 1.6; padding: 4px 0; }
   .freqrow {
     display: flex; justify-content: space-between; gap: 10px;
     padding: 6px 6px; font-size: 14px; font-family: var(--mono);
@@ -463,7 +548,7 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   /* -- direct answer -------------------------------------------------- */
   #answer {
     display: none; background: var(--panel); border: 1px solid var(--line);
-    border-left: 4px solid var(--accent); border-radius: 12px;
+    border-left: 4px solid var(--accent); border-radius: var(--radius-lg);
     padding: 14px 16px; margin-bottom: 20px;
     animation: fadeUp var(--dur-enter) var(--ease-enter) both;
   }
@@ -471,7 +556,7 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   #answer h3 { margin: 0 0 8px 0; font-size: 18px; font-weight: 700; }
   #answer h3 a { color: var(--text); text-decoration: none; }
   #answer h3 a:hover { color: var(--accent); }
-  #answer p { margin: 0 0 10px 0; font-size: 15px; line-height: 1.65; color: var(--text); }
+  #answer p { margin: 0 0 10px 0; font-size: var(--text-lg); line-height: 1.65; color: var(--text); }
   #answer .more { font-size: 13px; font-family: var(--mono); }
   #answer .more a { color: var(--accent); text-decoration: none; }
   #answer .more a:hover { text-decoration: underline; }
@@ -482,7 +567,7 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   #source-browser-status { color: var(--muted); }
   #source-browser-entries { list-style: none; padding: 0; }
   #source-browser-entries a { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); }
-  .search-output { background: var(--panel); border-radius: 7px; }
+  .search-output { background: var(--panel); border-radius: var(--radius-sm); }
   .search-output:has(#groups:not(:empty)), .search-output:has(#search-skeleton:not([hidden])) {
     border: 1px solid var(--line2); padding: 11px 16px 0;
   }
@@ -499,14 +584,14 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   }
   .group { margin-bottom: 28px; }
   .group h3 {
-    margin: 0 0 10px 0; font-size: 15px; color: var(--text);
+    margin: 0 0 10px 0; font-size: var(--text-lg); color: var(--text);
     border-bottom: 1px solid var(--line); padding-bottom: 7px;
   }
   .group h3 .cnt { color: var(--muted); font-weight: 400; font-size: 11px; letter-spacing: 0; text-transform: none; }
   .group .unavail { color: var(--muted); font-size: 13px; font-style: italic; padding: 4px 2px; }
   .result {
     background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--line2);
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     padding: 12px 14px; margin-bottom: 8px;
     transition: border-color var(--dur-normal) var(--ease-standard), background var(--dur-normal) var(--ease-standard);
   }
@@ -534,7 +619,7 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   .result .pdflink a { color: var(--accent); text-decoration: none; }
   .result .pdflink a:hover { text-decoration: underline; }
   .badge {
-    display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: .6px;
+    display: inline-block; font-size: var(--text-xs); font-weight: 700; letter-spacing: .6px;
     text-transform: uppercase; padding: 3px 9px; margin-left: 8px;
     vertical-align: 2px; font-family: var(--mono);
   }
@@ -553,9 +638,9 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   }
   #modal.open { opacity: 1; }
   #modal .box {
-    background: var(--panel); border: 1px solid var(--line2); border-radius: 12px;
+    background: var(--panel); border: 1px solid var(--line2); border-radius: var(--radius-lg);
     padding: 22px; width: min(520px, 92vw); max-height: 90dvh; overflow-y: auto;
-    box-shadow: 0 20px 60px rgba(0,0,0,.5);
+    box-shadow: var(--shadow-modal);
     opacity: 0; transform: scale(0.96) translateY(6px);
     transition: opacity var(--dur-enter) var(--ease-standard), transform var(--dur-enter) var(--ease-emph-enter);
   }
@@ -564,7 +649,7 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   #modal label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 5px 0; font-family: var(--mono); }
   #modal input, #modal select, #modal textarea {
     width: 100%; padding: 10px 11px; border: 1px solid var(--line2);
-    background: var(--bg); color: var(--text); border-radius: 7px; font: 14px var(--sans);
+    background: var(--bg); color: var(--text); border-radius: var(--radius-sm); font: 14px var(--sans);
   }
   #modal input:focus, #modal select:focus, #modal textarea:focus { border-color: var(--accent); }
   #modal textarea { font-family: var(--mono); min-height: 110px; }
@@ -578,10 +663,10 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   }
   #radio-modal.open { opacity: 1; }
   #radio-modal .box {
-    background: var(--panel); border: 1px solid var(--line2); border-radius: 12px;
+    background: var(--panel); border: 1px solid var(--line2); border-radius: var(--radius-lg);
     padding: 22px; width: min(680px, 94vw); max-height: 86vh;
     display: flex; flex-direction: column;
-    box-shadow: 0 20px 60px rgba(0,0,0,.5);
+    box-shadow: var(--shadow-modal);
     opacity: 0; transform: scale(0.96) translateY(6px);
     transition: opacity var(--dur-enter) var(--ease-standard), transform var(--dur-enter) var(--ease-emph-enter);
   }
@@ -590,7 +675,7 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   #radio-modal .hint { font-size: 12px; color: var(--muted); line-height: 1.55; margin: 0 0 12px 0; }
   #radio-modal input {
     width: 100%; padding: 10px 11px; border: 1px solid var(--line2);
-    background: var(--bg); color: var(--text); border-radius: 7px; font: 14px var(--sans); margin-bottom: 12px;
+    background: var(--bg); color: var(--text); border-radius: var(--radius-sm); font: 14px var(--sans); margin-bottom: 12px;
   }
   #radio-modal input:focus { border-color: var(--accent); }
   #radio-modal .row { display: flex; gap: 10px; margin-top: 14px; justify-content: flex-end; }
@@ -635,8 +720,8 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   #fp-editor, #inv-editor { margin-bottom: 14px; }
   #fp-fields { min-width: 0; border: 0; padding: 0; margin: 0; }
   #fp-editor .plan-grid { margin-top: 14px; }
-  .plan-grid h3 { margin: 0 0 8px; font-size: 15px; }
-  .plan-grid .plan-entry { min-width: 0; margin: 0 0 8px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
+  .plan-grid h3 { margin: 0 0 8px; font-size: var(--text-lg); }
+  .plan-grid .plan-entry { min-width: 0; margin: 0 0 8px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
   .plan-grid .plan-entry legend { padding: 0 4px; color: var(--muted); font-size: 13px; }
   .plan-grid .plan-entry .btn { margin-top: 4px; }
   #tile-inventory .inv-days { display: flex; gap: 18px; margin: 2px 0 6px 0; }
@@ -647,17 +732,17 @@ document.documentElement.dataset.layout = initialPreferences.layout;
     display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
     gap: 10px; margin: 0 0 12px;
   }
-  :is(#inventory-view, #family-plan-view) .inv-stat { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 10px 12px; min-width: 0; }
-  #inventory-view .inv-stat .num, #family-plan-view .inv-stat .num { font-size: 28px; font-weight: 700; font-family: var(--mono); color: var(--text); }
+  :is(#inventory-view, #family-plan-view) .inv-stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; min-width: 0; }
+  #inventory-view .inv-stat .num, #family-plan-view .inv-stat .num { font-size: var(--text-3xl); font-weight: 700; font-family: var(--mono); color: var(--text); }
   #inventory-view .inv-stat .lbl, #family-plan-view .inv-stat .lbl { font-size: 12px; color: var(--muted); }
-  #inv-sample-banner { border: 1px solid var(--accent-dim); background: var(--accent-tint); color: var(--accent-soft); padding: 8px 10px; border-radius: 6px; }
+  #inv-sample-banner { border: 1px solid var(--accent-dim); background: var(--accent-tint); color: var(--accent-soft); padding: 8px 10px; border-radius: var(--radius-sm); }
   #inv-summary-line { margin: 0 0 12px; }
-  :is(#inventory-view, #fp-editor) :is(input, select, textarea) {
+  :is(#inventory-view, #fp-editor, #power-view) :is(input, select, textarea) {
     width: 100%; min-width: 0; min-height: 42px; padding: 8px 10px;
-    border: 1px solid var(--line2); border-radius: 6px;
+    border: 1px solid var(--line2); border-radius: var(--radius-sm);
     background: var(--bg); color: var(--text); font-size: 16px; margin-bottom: 8px;
   }
-  :is(#inventory-view, #fp-editor) label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 4px; }
+  :is(#inventory-view, #fp-editor, #power-view) label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 4px; }
   .inv-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
   .inv-form-grid .full { grid-column: 1 / -1; }
   #inv-form { max-width: 760px; }
@@ -708,14 +793,14 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   #palette.open { opacity: 1; }
   #palette .box {
     background: var(--panel); border: 1px solid var(--line2);
-    width: min(560px, 92vw); border-radius: 10px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.5);
+    width: min(560px, 92vw); border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow-modal);
     opacity: 0; transform: scale(0.97) translateY(-4px);
     transition: opacity var(--dur-enter) var(--ease-standard), transform var(--dur-enter) var(--ease-emph-enter);
   }
   #palette.open .box { opacity: 1; transform: scale(1) translateY(0); }
   #palette-input {
     width: 100%; padding: 14px 16px; border: none; border-bottom: 1px solid var(--line);
-    background: transparent; color: var(--text); font-size: 15px; font-family: var(--mono); outline: none;
+    background: transparent; color: var(--text); font-size: var(--text-lg); font-family: var(--mono); outline: none;
   }
   #palette-input::placeholder { color: var(--muted2); }
   #palette-list { max-height: 320px; overflow-y: auto; }
@@ -769,13 +854,26 @@ document.documentElement.dataset.layout = initialPreferences.layout;
   .qwrap .icon-search { pointer-events: none; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); }
   #clear {
     position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
-    background: none; border: none; color: var(--muted); font-size: 17px; cursor: pointer;
+    background: none; border: none; color: var(--muted); font-size: var(--text-xl); cursor: pointer;
     padding: 2px 7px; display: none; line-height: 1;
     transition: color var(--dur-normal) var(--ease-standard);
   }
   #clear:hover { color: var(--text); }
   .qwrap.has-text #clear { display: block; }
-  @media (max-width: 1020px) {
+  /* One-line top bar (2026-11-30, item 43): below 1300px the
+     brand sub ("Mk1") hides so the 7-item nav keeps its room;
+     the name and mark stay, and the brand is complete at 1366px
+     and up. */
+  @media (max-width: 1300px) {
+    .brand .sub { display: none; }
+  }
+  /* One-line top bar (2026-11-30, item 43): the full row (brand
+     + 7-item nav + search) stops fitting below ~1150px (measured
+     with the real Inter widths), so below 1200px the search drops
+     to its own row and the header goes non-sticky — the same
+     responsive behaviour as before, just at the width where the
+     one-line layout actually runs out of room. */
+  @media (max-width: 1200px) {
     .site-header { position: relative; }
     .app-bar { grid-template-columns: auto minmax(0, 1fr); }
     .views { justify-self: end; }
@@ -787,13 +885,13 @@ document.documentElement.dataset.layout = initialPreferences.layout;
     #searchrow { width: 100%; }
   }
   @media (max-width: 570px) {
-    .views { gap: 0 2px; }
+    .views { gap: 0 2px; flex-wrap: wrap; }
     .views a { font-size: 13px; padding-inline: 5px; }
     .view-label-wide { display: none; }
     .view-label-phone { display: inline; }
     #search-source { width: 134px; padding-inline: 4px; min-height: 40px; }
     #q { min-height: 44px; padding-right: 46px; }
-    #clear { right: 0; width: 44px; height: 44px; padding: 0; border-radius: 6px; }
+    #clear { right: 0; width: 44px; height: 44px; padding: 0; border-radius: var(--radius-sm); }
     .search-meta {
       display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       column-gap: 10px; padding-block: 6px 10px;
@@ -803,7 +901,7 @@ document.documentElement.dataset.layout = initialPreferences.layout;
     .source-health::before { display: none; }
     .offline, #strip { font-size: 12px; }
     #tile-library, #bookmarks { --home-normal-top: 13px; --home-normal-bottom: 13px; padding: 13px; }
-    #tile-library .library-header h2 { font-size: 19px; gap: 6px; }
+    #tile-library .library-header h2 { font-size: var(--text-xl); gap: 6px; }
     .library-header #addsrc { padding-inline: 9px; font-size: 12px; }
     #home-content, #launchers, .home-editor-groups { grid-template-columns: minmax(0, 1fr); gap: 10px; }
     #tile-library { scroll-margin-top: 12px; }
@@ -820,12 +918,12 @@ document.documentElement.dataset.layout = initialPreferences.layout;
     .phone-tool {
       display: flex; flex-direction: column; justify-content: center; align-items: center;
       min-height: 64px; gap: 6px; padding: 8px; text-align: center;
-      border: 1px solid var(--line2); border-radius: 7px; background: var(--panel);
+      border: 1px solid var(--line2); border-radius: var(--radius-sm); background: var(--panel);
       color: var(--text); font: 600 13px/1.3 var(--sans);
       text-decoration: none; cursor: pointer;
     }
     .phone-tool:hover, .phone-tool:focus-visible { border-color: var(--accent); }
-    .phone-tool .icon { font-size: 19px; color: var(--accent); }
+    .phone-tool .icon { font-size: var(--text-xl); color: var(--accent); }
     #hub-view { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
     #phone-menu {
       display: block; position: fixed; z-index: 8;
@@ -835,7 +933,7 @@ document.documentElement.dataset.layout = initialPreferences.layout;
     #phone-menu summary {
       display: flex; align-items: center; justify-content: center; gap: 8px;
       min-width: 89px; min-height: 44px; width: fit-content; margin-left: auto;
-      padding: 8px 14px; border: 1px solid var(--line2); border-radius: 7px;
+      padding: 8px 14px; border: 1px solid var(--line2); border-radius: var(--radius-sm);
       background: var(--panel2); color: var(--text); font-size: 14px; font-weight: 700;
       cursor: pointer; list-style: none;
     }
@@ -843,7 +941,7 @@ document.documentElement.dataset.layout = initialPreferences.layout;
     #phone-menu summary::-webkit-details-marker { display: none; }
     .phone-menu-actions {
       position: absolute; right: 0; bottom: calc(100% + 8px); width: min(208px, calc(100vw - 28px));
-      padding: 6px; border-radius: 8px; border: 1px solid var(--line2); background: var(--panel);
+      padding: 6px; border-radius: var(--radius-md); border: 1px solid var(--line2); background: var(--panel);
     }
     .phone-menu-actions .phone-tool {
       flex-direction: row; justify-content: flex-start; min-height: 44px;
@@ -884,12 +982,69 @@ document.documentElement.dataset.layout = initialPreferences.layout;
     <span class="name">Pandora’s Box</span><span class="sub">Mk1</span>
   </div>
   <nav class="views" aria-label="Command Center">
-    <a id="hub-view-link" href="/" aria-current="page"><span class="view-label-wide">Command Center</span><span class="view-label-phone">Home</span></a>
-    <a id="map-view-link" href="/map">Map</a>
-    <a id="library-view-link" href="/?view=library">Library</a>
-    <a id="inventory-view-link" href="/?view=inventory">Inventory</a>
-    <a id="family-plan-view-link" href="/?view=family-plan">Family Plan</a>
-    <a id="settings-view-link" href="/?view=settings">Settings</a>
+    <div class="nav-item">
+      <button type="button" class="nav-toggle" id="hub-view-link" aria-current="page" aria-haspopup="true" aria-expanded="false" aria-label="Command Center menu"><span class="view-label-wide">Command Center</span><span class="view-label-phone">Home</span><span class="nav-chevron" aria-hidden="true"></span></button>
+      <ul class="nav-menu" aria-label="Command Center">
+        <li><a href="/">Command Center</a></li>
+        <li><a href="/#briefing">Daily briefing</a></li>
+        <li><a href="/#launchers">Quick tools</a></li>
+        <li><a href="/#tile-library">Library sources</a></li>
+        <li><a href="/#bookmarks">Saved items</a></li>
+      </ul>
+    </div>
+    <div class="nav-item">
+      <button type="button" class="nav-toggle" id="map-view-link" aria-haspopup="true" aria-expanded="false" aria-label="Map menu">Map<span class="nav-chevron" aria-hidden="true"></span></button>
+      <ul class="nav-menu" aria-label="Map">
+        <li><a href="/map">Open map</a></li>
+        <li><a href="/map#pins">Saved pins</a></li>
+        <li><a href="/map#drawings">Drawn items</a></li>
+        <li><a href="/map#repeaters">Repeaters</a></li>
+        <li><a href="/map#directions-panel">Directions</a></li>
+      </ul>
+    </div>
+    <div class="nav-item">
+      <button type="button" class="nav-toggle" id="radio-view-link" aria-haspopup="true" aria-expanded="false" aria-label="Radio menu">Radio<span class="nav-chevron" aria-hidden="true"></span></button>
+      <ul class="nav-menu" aria-label="Radio">
+        <li><a href="/?radio=1" data-radio-group="">All frequencies</a></li>
+        <li><a href="/?radio=1&amp;group=noaa" data-radio-group="noaa">NOAA weather</a></li>
+        <li><a href="/?radio=1&amp;group=ham" data-radio-group="ham">Ham repeaters</a></li>
+        <li><a href="/?radio=1&amp;group=gmrs" data-radio-group="gmrs">GMRS repeaters</a></li>
+        <li><a href="/map#repeaters">Repeaters on map</a></li>
+      </ul>
+    </div>
+    <div class="nav-item">
+      <button type="button" class="nav-toggle" id="library-view-link" aria-haspopup="true" aria-expanded="false" aria-label="Library menu">Library<span class="nav-chevron" aria-hidden="true"></span></button>
+      <ul class="nav-menu" aria-label="Library">
+        <li><a href="/?view=library">Search the library</a></li>
+        <li><a href="/kiwix/">Wikipedia</a></li>
+        <li><a href="/?source=recoll">Field Manuals</a></li>
+        <li><a id="library-browse-myfiles-menu" href="/?source=myfiles">My Files</a></li>
+      </ul>
+    </div>
+    <div class="nav-item">
+      <button type="button" class="nav-toggle" id="inventory-view-link" aria-haspopup="true" aria-expanded="false" aria-label="Inventory menu">Inventory<span class="nav-chevron" aria-hidden="true"></span></button>
+      <ul class="nav-menu" aria-label="Inventory">
+        <li><a href="/?view=inventory">Supplies</a></li>
+        <li><a id="power-view-link" href="/?view=power">Power management</a></li>
+      </ul>
+    </div>
+    <div class="nav-item">
+      <button type="button" class="nav-toggle" id="family-plan-view-link" aria-haspopup="true" aria-expanded="false" aria-label="Family Plan menu">Family Plan<span class="nav-chevron" aria-hidden="true"></span></button>
+      <ul class="nav-menu" aria-label="Family Plan">
+        <li><a href="/?view=family-plan">Family plan</a></li>
+        <li><a href="/?view=family-plan#fp-points">Meeting points</a></li>
+        <li><a href="/?view=family-plan#fp-contacts">Emergency contacts</a></li>
+        <li><a href="/?view=family-plan#fp-readiness">Readiness</a></li>
+      </ul>
+    </div>
+    <div class="nav-item">
+      <button type="button" class="nav-toggle" id="settings-view-link" aria-haspopup="true" aria-expanded="false" aria-label="Settings menu">Settings<span class="nav-chevron" aria-hidden="true"></span></button>
+      <ul class="nav-menu" aria-label="Settings">
+        <li><a href="/?view=settings">Settings</a></li>
+        <li><a href="/?view=settings#offline-readiness">Offline readiness</a></li>
+        <li><a href="/?view=settings#hotspot-settings">Hotspot sharing</a></li>
+      </ul>
+    </div>
   </nav>
   <form id="searchrow" role="search">
     <span class="qwrap"><span class="icon icon-search" aria-hidden="true"></span><input id="q" type="text" aria-label="Search library" aria-describedby="covers lookup-hint" placeholder="Search the offline library…" title="Click for commands · / to focus · type to search" autocomplete="off"><button id="clear" type="button" aria-label="Clear search" title="Clear search">×</button></span>
@@ -1044,8 +1199,8 @@ document.documentElement.dataset.layout = initialPreferences.layout;
             <summary>Map options</summary>
             <p class="sr-only" id="map-styles-label">Map style</p>
             <div class="map-options" role="group" aria-labelledby="map-styles-label">
+              <a class="btn" href="/map?style=light">Light — main</a>
               <a class="btn" href="/map?style=dark">Dark</a>
-              <a class="btn" href="/map?style=light">Light</a>
               <a class="btn" href="/map?style=topo">Topo</a>
               <a class="btn" href="/map?style=trex">ATAK</a>
             </div>
@@ -1216,6 +1371,65 @@ document.documentElement.dataset.layout = initialPreferences.layout;
         </section>
       </div>
     </div>
+  </section>
+  <section id="power-view" hidden aria-labelledby="power-title">
+    <div class="page-heading">
+      <h1 id="power-title" tabindex="-1">Power management</h1>
+    </div>
+    <p class="hint">Work out whether the things you want to run fit on your generator or battery backup, and for how long. Enter your own numbers — nothing here is pre-filled.</p>
+    <p class="settings-status" id="power-status" role="status" hidden></p>
+    <div class="settings-grid">
+      <section class="tile" aria-labelledby="power-devices-title">
+        <h2 id="power-devices-title">Devices to run</h2>
+        <p class="sub">Running watts are what a device draws while it runs; surge watts are the brief starting spike (motors and compressors). Hours per day is how long it runs — 24 is always on.</p>
+        <table class="power-table" aria-label="Devices to run">
+          <thead><tr><th>Device</th><th>Running (W)</th><th>Surge (W)</th><th>Qty</th><th>Hours/day</th><th></th></tr></thead>
+          <tbody id="power-devices"></tbody>
+        </table>
+        <div class="settings-actions">
+          <label for="power-add-library">Add from the library</label>
+          <select id="power-add-library"></select>
+          <button class="btn" id="power-add-device" type="button">Add device</button>
+          <button class="btn" id="power-add-custom" type="button">Add custom device</button>
+        </div>
+      </section>
+      <div class="settings-column">
+        <section class="tile" aria-labelledby="power-gen-title">
+          <h2 id="power-gen-title">Generator</h2>
+          <form id="power-gen-form" autocomplete="off">
+            <div><label for="power-gen-name">Name</label><input id="power-gen-name" type="text" maxlength="100" placeholder="e.g. Portable generator"></div>
+            <div class="inv-form-grid">
+              <div><label for="power-gen-running">Running watts</label><input id="power-gen-running" type="number" min="1" step="any" placeholder="e.g. 2000"></div>
+              <div><label for="power-gen-surge">Surge watts</label><input id="power-gen-surge" type="number" min="1" step="any" placeholder="e.g. 3000"></div>
+              <div><label for="power-gen-fuel">Fuel type</label><select id="power-gen-fuel"><option value="">— none —</option><option value="gasoline">Gasoline</option><option value="diesel">Diesel</option><option value="propane">Propane</option><option value="natural_gas">Natural gas</option></select></div>
+              <div><label for="power-gen-fuel-on-hand">Fuel on hand (gal)</label><input id="power-gen-fuel-on-hand" type="number" min="0" step="any" placeholder="e.g. 5"></div>
+              <div><label for="power-gen-gph">Fuel use at full load (gal/hr)</label><input id="power-gen-gph" type="number" min="0" step="any" placeholder="e.g. 1.0"></div>
+              <div><label for="power-gen-capacity">Fuel capacity (gal)</label><input id="power-gen-capacity" type="number" min="0" step="any" placeholder="e.g. 5"></div>
+            </div>
+          </form>
+        </section>
+        <section class="tile" aria-labelledby="power-bat-title">
+          <h2 id="power-bat-title">Battery backup</h2>
+          <form id="power-bat-form" autocomplete="off">
+            <div><label for="power-bat-name">Name</label><input id="power-bat-name" type="text" maxlength="100" placeholder="e.g. Power station"></div>
+            <div class="inv-form-grid">
+              <div><label for="power-bat-wh">Capacity (Wh)</label><input id="power-bat-wh" type="number" min="1" step="any" placeholder="e.g. 1000"></div>
+              <div><label for="power-bat-ah">Capacity (Ah) — instead of Wh</label><input id="power-bat-ah" type="number" min="0" step="any" placeholder="e.g. 100"></div>
+              <div><label for="power-bat-v">Battery volts</label><input id="power-bat-v" type="number" min="1" step="any" placeholder="e.g. 12"></div>
+              <div><label for="power-bat-inverter">Inverter watts</label><input id="power-bat-inverter" type="number" min="1" step="any" placeholder="e.g. 500"></div>
+              <div><label for="power-bat-inverter-surge">Inverter surge watts</label><input id="power-bat-inverter-surge" type="number" min="1" step="any" placeholder="e.g. 1000"></div>
+              <div><label for="power-bat-efficiency">Inverter efficiency (%)</label><input id="power-bat-efficiency" type="number" min="1" max="100" step="any" placeholder="90"></div>
+              <div><label for="power-bat-dod">Usable depth of discharge (%)</label><input id="power-bat-dod" type="number" min="1" max="100" step="any" placeholder="80"></div>
+            </div>
+          </form>
+        </section>
+      </div>
+    </div>
+    <section class="tile" aria-labelledby="power-results-title">
+      <h2 id="power-results-title">Results</h2>
+      <div id="power-results"><p class="sub">Add devices to see the results.</p></div>
+    </section>
+    <p class="sub" id="power-assumptions">Assumptions: peak load is every device on at once; surge load is everything starting at once (the conservative worst case). Generator fuel use at your load is estimated linearly from full-load use times the load fraction — real consumption is not perfectly linear, so the fuel numbers are estimates. Battery runtime uses usable energy (capacity × depth of discharge × inverter efficiency; efficiency 90% and depth of discharge 80% are assumed when left blank). Library watts are typical figures — check your device’s nameplate and edit them to match.</p>
   </section>
   <section id="family-plan-view" hidden aria-labelledby="family-plan-title">
     <div class="page-heading">
@@ -1668,11 +1882,21 @@ async function loadStatus() {
     // browse link in the Library view (the library search itself
     // still works: group=library returns the shared library sources).
     document.getElementById('library-browse-myfiles').hidden = shared;
+    document.getElementById('library-browse-myfiles-menu').hidden = shared;
     // Laptop-only surfaces: a shared client gets no Supplies tile,
     // no Inventory nav link, and no Inventory view.
     document.getElementById('tile-inventory').hidden = shared;
     document.getElementById('inventory-view-link').hidden = shared;
     if (shared && new URLSearchParams(window.location.search).get('view') === 'inventory') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('view');
+      history.replaceState(null, '', url);
+      renderView();
+    }
+    // Same for Power management: it is part of Inventory, so a
+    // shared client gets no Power management link and no power view.
+    document.getElementById('power-view-link').hidden = shared;
+    if (shared && new URLSearchParams(window.location.search).get('view') === 'power') {
       const url = new URL(window.location.href);
       url.searchParams.delete('view');
       history.replaceState(null, '', url);
@@ -1808,7 +2032,7 @@ function renderBookmarks() {
   bookmarksEl.innerHTML = items.length ? items.map(item =>
     `<div class="locrow"><a href="${esc(item.url)}"${fileTabAttributes(item.url)}>${esc(item.title)}</a>
     <button type="button" class="del" data-bookmark-url="${esc(item.url)}" aria-label="Remove bookmark ${esc(item.title)}">×</button></div>`
-  ).join('') : '<div class="empty">Bookmark a search result, map pin, or radio frequency to keep it here.</div>';
+  ).join('') : '<div class="empty-state">Bookmark a search result, map pin, or radio frequency to keep it here.</div>';
   document.querySelectorAll('.bookmark-toggle[data-bookmark-url]').forEach(button => {
     const saved = bookmarkedUrls.has(button.dataset.bookmarkUrl);
     button.setAttribute('aria-pressed', String(saved));
@@ -2304,7 +2528,7 @@ function renderSaved() {
   var list = document.getElementById('saved-list');
   list.innerHTML = '';
   if (!pins.length) {
-    list.innerHTML = '<div class="empty">No saved locations yet.<br>Drop a pin on the map to save one here.</div>';
+    list.innerHTML = '<div class="empty-state">No saved locations yet.<br>Drop a pin on the map to save one here.</div>';
     return;
   }
   pins.forEach(function (p) {
@@ -3000,6 +3224,257 @@ document.addEventListener('click', event => {
   // at all; the tile stays empty for them (it is hidden too).
   loadStatus().then(function () { if (!sharedClient) load(); });
 })();
+// -- power management: generator / battery calculator (2026-11-28) --
+// The calculation is server-side (power_calc.py); this view is the
+// editor. Every change autosaves (debounced) to /api/power and the
+// server returns the fresh results, so the numbers shown are the
+// numbers saved. Only the results panel is re-rendered on save —
+// the forms stay as the user left them, so typing never loses
+// focus. Localhost-only: a shared client never fetches or posts
+// here, like inventory.
+(function () {
+  var view = document.getElementById('power-view');
+  if (!view) return;
+  var devicesBody = document.getElementById('power-devices');
+  var librarySelect = document.getElementById('power-add-library');
+  var statusEl = document.getElementById('power-status');
+  var resultsEl = document.getElementById('power-results');
+  var saveTimer = null;
+  var saveInFlight = false;
+  var library = [];
+
+  function num(id) {
+    var el = document.getElementById(id);
+    if (!el || el.value === '') return null;
+    var v = parseFloat(el.value);
+    return isNaN(v) ? null : v;
+  }
+  function str(id) {
+    var el = document.getElementById(id);
+    if (!el) return null;
+    var v = el.value.trim();
+    return v === '' ? null : v;
+  }
+  function setVal(id, value) {
+    var el = document.getElementById(id);
+    if (el) el.value = (value === null || value === undefined) ? '' : value;
+  }
+  // The setup as the user has it on screen. Empty fields are left
+  // out, so a half-filled battery form (a name but no capacity)
+  // never blocks saving the devices — the server rejects a battery
+  // with no capacity, so it is only included once it has one.
+  function collect() {
+    var devices = [];
+    devicesBody.querySelectorAll('tr').forEach(function (row) {
+      var name = row.querySelector('[data-f="name"]').value.trim();
+      if (!name) return;
+      devices.push({
+        name: name,
+        running_w: parseFloat(row.querySelector('[data-f="running_w"]').value) || 0,
+        surge_w: parseFloat(row.querySelector('[data-f="surge_w"]').value) || 0,
+        qty: parseInt(row.querySelector('[data-f="qty"]').value, 10) || 1,
+        hours_per_day: parseFloat(row.querySelector('[data-f="hours_per_day"]').value) || 0,
+      });
+    });
+    var generator = {};
+    var gName = str('power-gen-name');
+    if (gName) generator.name = gName;
+    var gRunning = num('power-gen-running');
+    if (gRunning !== null) generator.running_w = gRunning;
+    var gSurge = num('power-gen-surge');
+    if (gSurge !== null) generator.surge_w = gSurge;
+    var gFuel = str('power-gen-fuel');
+    if (gFuel) generator.fuel_type = gFuel;
+    var gCap = num('power-gen-capacity');
+    if (gCap !== null) generator.fuel_capacity_gal = gCap;
+    var gHand = num('power-gen-fuel-on-hand');
+    if (gHand !== null) generator.fuel_on_hand_gal = gHand;
+    var gGph = num('power-gen-gph');
+    if (gGph !== null) generator.full_load_gph = gGph;
+    var battery = {};
+    var bWh = num('power-bat-wh');
+    var bAh = num('power-bat-ah');
+    var bV = num('power-bat-v');
+    if (bWh !== null || (bAh !== null && bV !== null)) {
+      var bName = str('power-bat-name');
+      if (bName) battery.name = bName;
+      if (bWh !== null) battery.capacity_wh = bWh;
+      if (bAh !== null) battery.capacity_ah = bAh;
+      if (bV !== null) battery.capacity_v = bV;
+      var bInv = num('power-bat-inverter');
+      if (bInv !== null) battery.inverter_w = bInv;
+      var bInvSurge = num('power-bat-inverter-surge');
+      if (bInvSurge !== null) battery.inverter_surge_w = bInvSurge;
+      var bEff = num('power-bat-efficiency');
+      if (bEff !== null) battery.efficiency_pct = bEff;
+      var bDod = num('power-bat-dod');
+      if (bDod !== null) battery.dod_pct = bDod;
+    }
+    return { devices: devices, generator: generator, battery: battery };
+  }
+  function fmtHours(h) {
+    if (h === null || h === undefined) return '—';
+    if (h >= 24) return (h / 24).toFixed(1) + ' days (' + h.toFixed(1) + ' h)';
+    return h.toFixed(1) + ' h';
+  }
+  function sourceHtml(label, src, unit) {
+    if (!src) return '<p class="power-result"><strong>' + esc(label) + ':</strong> not entered — add it to see whether this load runs on it.</p>';
+    var html = '<p class="power-result"><strong>' + esc(label) + (src.name ? ' (' + esc(src.name) + ')' : '') + ':</strong> ' +
+      (src.fits ? 'fits' : 'does not fit');
+    if (src.fits && src.runtime_hours !== null && src.runtime_hours !== undefined) {
+      html += ' — ' + esc(fmtHours(src.runtime_hours)) + ' on the ' + esc(unit) + ' on hand';
+    }
+    html += ' — limited by ' + esc(src.limiting_factor) + '.</p>';
+    if (!src.fits && src.over_by_w) {
+      html += '<p class="power-result">Over by ' + esc(src.over_by_w) + ' W running.</p>';
+    }
+    if (!src.fits && src.surge_over_by_w) {
+      html += '<p class="power-result">Over by ' + esc(src.surge_over_by_w) + ' W surge.</p>';
+    }
+    if (src.fits && src.usable_wh !== undefined) {
+      html += '<p class="power-result">Usable energy: ' + esc(src.usable_wh) + ' Wh (capacity × depth of discharge × inverter efficiency).</p>';
+    }
+    if (src.fits && src.fuel_use_gph !== undefined && src.fuel_use_gph !== null) {
+      html += '<p class="power-result">Fuel use at this load: about ' + esc(src.fuel_use_gph) + ' gal/hr (estimated).</p>';
+    }
+    return html;
+  }
+  function resultsHtml(state) {
+    var totals = state.totals || { peak_w: 0, surge_w: 0, daily_wh: 0 };
+    var html = '<p class="power-result"><strong>Load:</strong> ' + esc(totals.peak_w) + ' W running, ' + esc(totals.surge_w) + ' W surge, ' + esc(totals.daily_wh) + ' Wh per day.</p>';
+    if (!state.verdict || !state.verdict.has_devices) {
+      html += '<p class="power-result">No devices yet — add the things you want to run.</p>';
+      return html;
+    }
+    html += sourceHtml('Generator', state.generator, 'fuel');
+    html += sourceHtml('Battery', state.battery, 'battery');
+    html += '<p class="power-result">' + esc(state.verdict.summary) + '</p>';
+    return html;
+  }
+  function renderResults(state) {
+    resultsEl.innerHTML = resultsHtml(state);
+  }
+  // One device row's cells, shared by render() and addDeviceRow()
+  // so the two never drift apart. The remove button carries its
+  // index only for rows render() builds; addDeviceRow() rows are
+  // removed by the delegated click handler below either way.
+  function deviceRowHtml(d, i) {
+    return '<td><input type="text" data-f="name" maxlength="100" value="' + esc(d.name) + '" aria-label="Device name"></td>' +
+      '<td><input type="number" data-f="running_w" min="0" step="any" value="' + esc(d.running_w) + '" aria-label="Running watts"></td>' +
+      '<td><input type="number" data-f="surge_w" min="0" step="any" value="' + esc(d.surge_w) + '" aria-label="Surge watts"></td>' +
+      '<td><input type="number" data-f="qty" min="1" max="100" step="1" value="' + esc(d.qty) + '" aria-label="Quantity"></td>' +
+      '<td><input type="number" data-f="hours_per_day" min="0" max="24" step="any" value="' + esc(d.hours_per_day) + '" aria-label="Hours per day"></td>' +
+      '<td><button type="button" class="btn"' + (i === null ? '' : ' data-remove="' + i + '"') + ' aria-label="Remove ' + esc(d.name) + '">Remove</button></td>';
+  }
+  function render(state) {
+    var setup = state.setup || { devices: [], generator: {}, battery: {} };
+    if (state.library && !librarySelect.options.length) {
+      library = state.library;
+      librarySelect.innerHTML = '<option value="">— pick a device —</option>' + state.library.map(function (d, i) {
+        return '<option value="' + i + '">' + esc(d.name) + ' — ' + esc(d.running_w) + ' W running, ' + esc(d.surge_w) + ' W surge</option>';
+      }).join('');
+    }
+    devicesBody.innerHTML = setup.devices.map(function (d, i) {
+      return '<tr>' + deviceRowHtml(d, i) + '</tr>';
+    }).join('') || '<tr><td colspan="6"><p class="sub">No devices yet — add one from the library or add a custom device.</p></td></tr>';
+    var g = setup.generator || {};
+    setVal('power-gen-name', g.name);
+    setVal('power-gen-running', g.running_w);
+    setVal('power-gen-surge', g.surge_w);
+    setVal('power-gen-fuel', g.fuel_type);
+    setVal('power-gen-capacity', g.fuel_capacity_gal);
+    setVal('power-gen-fuel-on-hand', g.fuel_on_hand_gal);
+    setVal('power-gen-gph', g.full_load_gph);
+    var b = setup.battery || {};
+    setVal('power-bat-name', b.name);
+    setVal('power-bat-wh', b.capacity_wh);
+    setVal('power-bat-ah', b.capacity_ah);
+    setVal('power-bat-v', b.capacity_v);
+    setVal('power-bat-inverter', b.inverter_w);
+    setVal('power-bat-inverter-surge', b.inverter_surge_w);
+    setVal('power-bat-efficiency', b.efficiency_pct);
+    setVal('power-bat-dod', b.dod_pct);
+    renderResults(state);
+  }
+  async function load() {
+    if (sharedClient || !localReceiverPage()) return;
+    try {
+      var r = await fetch('/api/power', { cache: 'no-store', signal: AbortSignal.timeout(10000) });
+      if (!r.ok) throw new Error('power request failed');
+      var state = await r.json();
+      if (!state || !state.setup) throw new Error('power response incomplete');
+      render(state);
+    } catch (e) {
+      resultsEl.innerHTML = '<p class="sub">Power management unavailable — the hub may still be starting.</p>';
+    }
+  }
+  async function save() {
+    if (saveInFlight) return;
+    saveInFlight = true;
+    try {
+      var r = await fetch('/api/power', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(collect()),
+        signal: AbortSignal.timeout(10000),
+      });
+      var data = await r.json().catch(function () { return {}; });
+      if (!r.ok) throw new Error(data.error || 'Power update failed.');
+      statusEl.hidden = true;
+      renderResults(data);
+    } catch (e) {
+      statusEl.textContent = e.message || 'Could not save the power setup.';
+      statusEl.hidden = false;
+    } finally {
+      saveInFlight = false;
+    }
+  }
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(save, 600);
+  }
+  function addDeviceRow(device) {
+    var empty = devicesBody.querySelector('td[colspan]');
+    if (empty) devicesBody.innerHTML = '';
+    var row = document.createElement('tr');
+    row.innerHTML = deviceRowHtml(device, null);
+    devicesBody.appendChild(row);
+    var nameInput = row.querySelector('[data-f="name"]');
+    if (nameInput) nameInput.focus();
+  }
+  document.getElementById('power-add-device').addEventListener('click', function () {
+    var idx = parseInt(librarySelect.value, 10);
+    if (isNaN(idx) || !library[idx]) return;
+    var preset = library[idx];
+    addDeviceRow({ name: preset.name, running_w: preset.running_w,
+                   surge_w: preset.surge_w, qty: preset.qty || 1,
+                   hours_per_day: preset.hours_per_day });
+    scheduleSave();
+  });
+  document.getElementById('power-add-custom').addEventListener('click', function () {
+    addDeviceRow({ name: '', running_w: 0, surge_w: 0, qty: 1, hours_per_day: 0 });
+    scheduleSave();
+  });
+  devicesBody.addEventListener('click', function (e) {
+    var btn = e.target.closest('button');
+    if (!btn) return;
+    var row = btn.closest('tr');
+    if (row) row.remove();
+    scheduleSave();
+  });
+  // Any edit autosaves (debounced); the server returns the fresh
+  // results and only the results panel is re-rendered.
+  view.addEventListener('input', scheduleSave);
+  view.addEventListener('change', scheduleSave);
+
+  // renderView calls this when the Power management view is opened,
+  // so the view is always fresh.
+  window.refreshPowerView = function () { if (!sharedClient) load(); };
+  // The first load waits for loadStatus() to report whether this
+  // client is shared, so a hotspot client never fetches power data
+  // at all; the view is hidden for them too.
+  loadStatus().then(function () { if (!sharedClient) load(); });
+})();
 // -- daily briefing: weather, supplies, family, comms, map, priorities --
 // The Command Center's morning check for a grid-down day. Each tile
 // fetches from the hub on page load — the weather tile reads the cached
@@ -3583,8 +4058,13 @@ document.addEventListener('click', event => {
   var allEntries = [];
 
   // Tile body: the seven NOAA channels for quick tuning.
+  // SDR++ tuning is localhost-only (item 26): for a shared
+  // (hotspot) client the tune buttons are disabled, so the
+  // frequencies stay visible but cannot be tuned. The click
+  // handler also refuses non-local clients, so this is a
+  // second layer, not the fix.
   listEl.innerHTML = NOAA.map(function (row) {
-    return '<button type="button" class="freqrow" data-tune-frequency="' + esc(row[1]) + '"><span class="f">' + esc(row[1]) + ' MHz</span><span class="n">' + esc(row[0]) + ' · NOAA</span></button>';
+    return '<button type="button" class="freqrow" data-tune-frequency="' + esc(row[1]) + '"' + (localReceiverPage() ? '' : ' disabled title="Tuning needs the hub on the laptop (localhost)"') + '><span class="f">' + esc(row[1]) + ' MHz</span><span class="n">' + esc(row[0]) + ' · NOAA</span></button>';
   }).join('');
 
   function rowHtml(e) {
@@ -3593,8 +4073,14 @@ document.addEventListener('click', event => {
     if (e.location) detail.push(e.location);
     if (e.note) detail.push(e.note);
     const action = e.sample ? 'data-radio-search' : 'data-tune-frequency';
+    // SDR++ tuning is localhost-only (item 26): for a shared
+    // client the tune button is disabled (the frequency stays
+    // visible). Sample entries search instead of tuning, so
+    // they are never disabled.
+    const tuneDisabled = !e.sample && !localReceiverPage()
+      ? ' disabled title="Tuning needs the hub on the laptop (localhost)"' : '';
     return '<div class="radio-entry"><button type="button" class="radiorow" data-q="' + esc(e.frequency_mhz)
-      + '" ' + action + '="' + esc(e.frequency_mhz) + '">'
+      + '" ' + action + '="' + esc(e.frequency_mhz) + '"' + tuneDisabled + '">'
       + '<span class="f">' + esc(e.frequency_mhz) + ' MHz</span>'
       + '<span class="n">' + esc(e.name) + '</span>'
       + (detail.length ? '<span class="d">' + esc(detail.join(' · ')) + '</span>' : '') + '</button>'
@@ -3655,12 +4141,16 @@ document.addEventListener('click', event => {
       setSummary();
     });
   }
-  function openRadio(event) {
+  function openRadio(event, presetFilter) {
     const trigger = phoneMenu.contains(event.currentTarget) ? phoneMenuTrigger : event.currentTarget;
     phoneMenu.open = false;
     if (!openModal(rmodal, trigger)) return;
     const requested = pageParams.get('frequency');
-    const initial = frequencyLink(requested) ? requested : '';
+    // A group deep link (/?radio=1&group=noaa) or a nav choice
+    // (item 26) opens the modal filtered to that group.
+    const group = pageParams.get('group');
+    const groupFilter = group && ['noaa', 'ham', 'gmrs'].includes(group) ? group : '';
+    const initial = frequencyLink(requested) ? requested : (presetFilter || groupFilter || '');
     rfilter.value = initial;
     if (allEntries.length) { renderRadio(initial, !!initial); return; }
     rsummary.textContent = 'Loading…';
@@ -3670,6 +4160,18 @@ document.addEventListener('click', event => {
   }
   radioOpen.addEventListener('click', openRadio);
   document.querySelectorAll('[data-radio-shortcut]').forEach(button => button.addEventListener('click', openRadio));
+  // The top-nav Radio tab (item 26) opens the same modal, filtered
+  // to the chosen group, without reloading the page. The href is
+  // the deep link (/?radio=1[&group=...]) for a middle-click or
+  // no-JS fallback. Frequencies are shareable, so the tab is
+  // visible to shared clients; SDR++ tuning stays localhost-only
+  // (the data-tune-frequency handler refuses non-local clients).
+  document.querySelectorAll('[data-radio-group]').forEach(function (link) {
+    link.addEventListener('click', function (e) {
+      e.preventDefault();
+      openRadio(e, link.getAttribute('data-radio-group') || '');
+    });
+  });
   // A directly linked list loads when opened after the search initializes.
   if (pageParams.get('radio') !== '1') {
     loadEntries().catch(function () { /* NOAA shortcuts are independent of the frequency list. */ });
@@ -3759,6 +4261,7 @@ const settingsView = document.getElementById('settings-view');
 const inventoryView = document.getElementById('inventory-view');
 const familyPlanView = document.getElementById('family-plan-view');
 const libraryView = document.getElementById('library-view');
+const powerView = document.getElementById('power-view');
 const hubView = document.getElementById('hub-view');
 const hubViewLink = document.getElementById('hub-view-link');
 const mapViewLink = document.getElementById('map-view-link');
@@ -3766,6 +4269,7 @@ const libraryViewLink = document.getElementById('library-view-link');
 const inventoryViewLink = document.getElementById('inventory-view-link');
 const familyPlanViewLink = document.getElementById('family-plan-view-link');
 const settingsViewLink = document.getElementById('settings-view-link');
+const powerViewLink = document.getElementById('power-view-link');
 const libraryQ = document.getElementById('library-q');
 const libraryStatus = document.getElementById('library-status');
 const libraryAnswer = document.getElementById('library-answer');
@@ -4477,13 +4981,13 @@ clearCacheButton.addEventListener('click', async () => {
 });
 
 function updateViewLinks() {
+  // (2026-12-02, item 45): the header items are toggle buttons
+  // now, not links — only the readiness link still takes an href.
   const url = new URL(window.location.href);
   url.searchParams.delete('view');
   url.searchParams.delete('radio');
   if (url.hash === '#offline-readiness') url.hash = '';
-  hubViewLink.href = url.href;
   url.searchParams.set('view', 'settings');
-  settingsViewLink.href = url.href;
   url.hash = 'offline-readiness';
   homeReadiness.href = url.href;
 }
@@ -4494,16 +4998,18 @@ function renderView(focus = false) {
   const inventory = view === 'inventory' && !sharedClient;
   const familyPlan = view === 'family-plan' && !sharedClient;
   const library = view === 'library';
+  const power = view === 'power' && !sharedClient;
   settingsView.hidden = !settings;
   inventoryView.hidden = !inventory;
   familyPlanView.hidden = !familyPlan;
   libraryView.hidden = !library;
+  powerView.hidden = !power;
   for (const id of ['hub-view', 'searchrow', 'searchbar', 'strip', 'covers']) {
-    document.getElementById(id).hidden = settings || inventory || familyPlan || library;
+    document.getElementById(id).hidden = settings || inventory || familyPlan || library || power;
   }
-  const activeLink = settings ? settingsViewLink : inventory ? inventoryViewLink : familyPlan ? familyPlanViewLink : library ? libraryViewLink : hubViewLink;
+  const activeLink = settings ? settingsViewLink : inventory ? inventoryViewLink : familyPlan ? familyPlanViewLink : library ? libraryViewLink : power ? powerViewLink : hubViewLink;
   activeLink.setAttribute('aria-current', 'page');
-  for (const link of [hubViewLink, inventoryViewLink, familyPlanViewLink, settingsViewLink, libraryViewLink]) {
+  for (const link of [hubViewLink, inventoryViewLink, familyPlanViewLink, settingsViewLink, libraryViewLink, powerViewLink]) {
     if (link !== activeLink) link.removeAttribute('aria-current');
   }
   updateViewLinks();
@@ -4517,6 +5023,9 @@ function renderView(focus = false) {
   if (familyPlan && typeof refreshFamilyPlanView === 'function') {
     refreshFamilyPlanView();
   }
+  if (power && typeof refreshPowerView === 'function') {
+    refreshPowerView();
+  }
   if (settings && location.hash === '#offline-readiness') {
     const target = readinessResults.querySelector('[data-state="down"]') ||
       readinessResults.querySelector('[data-state="pending"]') ||
@@ -4527,7 +5036,8 @@ function renderView(focus = false) {
     (settings ? document.getElementById('settings-title')
       : inventory ? document.getElementById('inventory-title')
       : familyPlan ? document.getElementById('family-plan-title')
-      : library ? document.getElementById('library-title') : q).focus();
+      : library ? document.getElementById('library-title')
+      : power ? document.getElementById('power-title') : q).focus();
   }
 }
 
@@ -4535,20 +5045,85 @@ function navigateView(view) {
   const link = view === 'settings' ? settingsViewLink
     : view === 'inventory' ? inventoryViewLink
     : view === 'family-plan' ? familyPlanViewLink
-    : view === 'library' ? libraryViewLink : hubViewLink;
+    : view === 'library' ? libraryViewLink
+    : view === 'power' ? powerViewLink : hubViewLink;
   if (link.getAttribute('aria-current') === 'page') return;
-  history.pushState(null, '', link.href);
+  // (2026-12-02, item 45): the header items are buttons, so the
+  // URL comes from the view name, not a link href. Anything that
+  // is not a known view (including the palette's true/false) goes
+  // to the hub, as before.
+  history.pushState(null, '', view === 'settings' ? '/?view=settings'
+    : view === 'inventory' ? '/?view=inventory'
+    : view === 'family-plan' ? '/?view=family-plan'
+    : view === 'library' ? '/?view=library'
+    : view === 'power' ? '/?view=power' : '/');
   renderView(true);
 }
 
-const viewLinks = { hub: hubViewLink, inventory: inventoryViewLink, 'family-plan': familyPlanViewLink, settings: settingsViewLink, library: libraryViewLink };
-for (const [view, link] of Object.entries(viewLinks)) {
-  link.addEventListener('click', e => {
-    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    navigateView(view);
+// (2026-12-02, item 45): the header items are toggle buttons,
+// not links — a click opens the menu, it does not navigate.
+// Navigation goes through the first link in each menu (the
+// nav-dropdown block below calls navigateView for ?view= links).
+// powerViewLink is itself a menu link, so that handler covers it.
+// -- nav dropdowns (2026-11-28) --
+// The menu opens on hover, on focus, or on the toggle button
+// (touch/keyboard); Escape or an outside click closes it. A
+// dropdown link to a view navigates inside the page (same tab, no
+// reload) — like the header tabs; a link with a hash or a source
+// filter takes the default navigation instead.
+// Compact header (item 25): once scrolled down past 40px the
+// header compacts; back at the top it expands again.
+(function () {
+  var header = document.querySelector('.site-header');
+  if (!header) return;
+  function updateHeaderCompact() {
+    header.classList.toggle('compact', window.scrollY > 40);
+  }
+  window.addEventListener('scroll', updateHeaderCompact, { passive: true });
+  updateHeaderCompact();
+})();
+(function () {
+  function closeAll(except) {
+    document.querySelectorAll('.nav-item.open').forEach(function (item) {
+      if (item !== except) {
+        item.classList.remove('open');
+        var btn = item.querySelector('.nav-toggle');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+  document.querySelectorAll('.nav-item').forEach(function (item) {
+    var btn = item.querySelector('.nav-toggle');
+    if (!btn) return;
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var isOpen = item.classList.contains('open');
+      closeAll();
+      item.classList.toggle('open', !isOpen);
+      btn.setAttribute('aria-expanded', String(!isOpen));
+    });
+    item.querySelectorAll('.nav-menu a').forEach(function (link) {
+      link.addEventListener('click', function (e) {
+        var href = link.getAttribute('href') || '';
+        var m = href.match(/^\/?\?view=([^&#]+)$/);
+        if (m) {
+          if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          closeAll();
+          navigateView(m[1]);
+        } else {
+          closeAll();
+        }
+      });
+    });
   });
-}
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('.nav-item')) closeAll();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeAll();
+  });
+})();
 homeReadiness.addEventListener('click', event => {
   if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();

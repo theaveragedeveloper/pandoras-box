@@ -70,6 +70,39 @@ def check(name, cond, extra=""):
     if not cond:
         FAILURES.append(name)
 
+# node is installed on the dev VM but NOT on the laptop, so the
+# node-based JS checks (sections 50-51) skip there instead of
+# crashing the whole suite (FileNotFoundError) or failing as
+# environment noise. _NODE_OK is False when node is missing.
+_NODE_OK = True
+
+
+def run_node(script):
+    """Run a JS snippet under node; return the parsed JSON dict, or
+    None when node is not installed."""
+    global _NODE_OK
+    try:
+        r = subprocess.run(["node", "-e", script],
+                           capture_output=True, text=True, timeout=30)
+    except FileNotFoundError:
+        _NODE_OK = False
+        return None
+    if r.returncode == 0 and r.stdout.strip():
+        try:
+            return json.loads(r.stdout)
+        except ValueError:
+            pass
+    return {}
+
+
+def check_node(name, cond, extra=""):
+    """A check that needs node: skipped (not failed) when node is
+    not installed on this machine."""
+    if not _NODE_OK:
+        print("SKIP " + name + " — node is not installed here")
+        return
+    check(name, cond, extra)
+
 
 def get(server_url, path, timeout=10):
     with urllib.request.urlopen(server_url + path, timeout=timeout) as resp:
@@ -962,6 +995,9 @@ CREATE VIRTUAL TABLE addresses_fts USING fts5(
         # Drawings DB: same — a throwaway file, so the test never
         # touches the workspace drawings.db.
         config["drawings_db"] = os.path.join(tmp, "drawings.db")
+        # Power DB: same — a throwaway file, so the test never
+        # touches the workspace power.db.
+        config["power_db"] = os.path.join(tmp, "power.db")
         # Weather cache: same — a throwaway file, so the test never
         # touches the workspace weather.json.
         config["weather_cache"] = os.path.join(tmp, "weather.json")
@@ -3048,11 +3084,12 @@ CREATE VIRTUAL TABLE addresses_fts USING fts5(
         check("Topo style caps zoom at 12",
               "setMaxZoom(TOPO_MAX_ZOOM)" in map_text
               and "TOPO_MAX_ZOOM = 12" in map_text)
-        # Bug 1 (Dark is the main map, 2026-11-24): one Map look
-        # control, Dark the clear default, the rest labeled by purpose.
-        check("style picker is one Map look control with Dark as the main map",
+        # Bug 1 (Light is the main map, 2026-11-28, item 20): one
+        # Map look control, Light the clear default, the rest
+        # labeled by purpose.
+        check("style picker is one Map look control with Light as the main map",
               'id="map-look"' in map_text
-              and 'value="dark"' in map_text and "main map" in map_text
+              and 'value="light"' in map_text and "main map" in map_text
               and "data-style" not in map_text)
         # Bug 1: the ATAK area picker only shows for ATAK, and the
         # zoom + layer range are visible.
@@ -3071,8 +3108,11 @@ CREATE VIRTUAL TABLE addresses_fts USING fts5(
               "function searchPlace(t, onMiss)" in map_text
               and "function geocodeAndFly" in map_text
               and "searchPlace(t, function () { geocodeAndFly(t); })" in map_text)
-        check("collapsed directions panel still prints its route",
-              "#directions-panel.collapsed #directions { display: block; }" in map_text)
+        # The slide-out (2026-11-28, item 21) is static on paper,
+        # so the directions route still prints from it.
+        check("directions still prints its route from the slide-out",
+              "#side-panel {\n      position: static !important;" in map_text
+              and "#directions-panel:not(.has-directions)" in map_text)
         check("directions panel is hidden for shared clients",
               'dirPanel.style.display = "none"' in map_text)
         check("ATAK fly-to zoom is clamped to the layer range",
@@ -3092,9 +3132,9 @@ CREATE VIRTUAL TABLE addresses_fts USING fts5(
               and "searchPlace(t)" in map_text)
         # Bug 3 (2026-11-24): Directions is its own panel, separate
         # from Saved Pins, and can be hidden.
-        check("directions is a separate panel from saved pins and can be hidden",
+        check("directions is a separate tab from saved pins in the slide-out",
               'id="directions-panel"' in map_text
-              and 'id="dir-toggle"' in map_text
+              and 'data-panel="directions-panel"' in map_text
               and 'id="pinlist"' in map_text)
         # The map and directions have separate print layouts.
         code, body = get(base, "/map")
@@ -3512,21 +3552,20 @@ CREATE VIRTUAL TABLE addresses_fts USING fts5(
         check("source and group filters intersect",
               [g["source_id"] for g in _both["groups"]] == ["kiwix"],
               f"got {[g['source_id'] for g in _both['groups']]}")
-        # 41b. Command Center header: Map + Library nav links, same-tab.
+        # 41b. Command Center header: Map + Library are nav
+        # toggle buttons (2026-12-02, item 45 — one control for
+        # the label and the chevron, opening the menu); the pages
+        # are reached via the first menu link, same-tab.
         code, body = get(base, "/")
         text = body.decode("utf-8")
-        check("header has a Map nav link to /map",
-              'id="map-view-link" href="/map"' in text)
-        check("header has a Library nav link to the library view",
-              'id="library-view-link" href="/?view=library"' in text)
-        _map_ok = 'id="map-view-link" href="/map"' in text
-        _lib_ok = 'id="library-view-link" href="/?view=library"' in text
-        _map_link = text.split('id="map-view-link"')[1].split('>')[0] if _map_ok else ''
-        _lib_link = text.split('id="library-view-link"')[1].split('>')[0] if _lib_ok else ''
-        check("header Map and Library links open in the same tab",
-              _map_ok and _lib_ok
-              and 'target=' not in _map_link and 'target=' not in _lib_link,
-              f"got map:{_map_link} lib:{_lib_link}")
+        check("header has a Map nav toggle button",
+              '<button type="button" class="nav-toggle" id="map-view-link"' in text)
+        check("header has a Library nav toggle button",
+              '<button type="button" class="nav-toggle" id="library-view-link"' in text)
+        check("Map menu links to /map, same tab",
+              '<a href="/map">Open map</a>' in text)
+        check("Library menu links to the library view, same tab",
+              '<a href="/?view=library">Search the library</a>' in text)
         check("library view exists with its own search box",
               'id="library-view"' in text and 'id="library-q"' in text
               and 'id="library-groups"' in text)
@@ -3535,18 +3574,19 @@ CREATE VIRTUAL TABLE addresses_fts USING fts5(
         check("library view links to browsing the sources",
               '/?source=recoll' in text and '/?source=myfiles' in text
               and '/kiwix/' in text)
-        # 41c. Map: Saved Pins panel has a Hide/Show toggle matching
-        # the Directions panel, and the two hide independently.
+        # 41c. Map: Saved Pins is a tab in the slide-out menu
+        # (2026-11-28, item 21), and the tabs select independently.
         code, body = get(base, "/map")
         mtext = body.decode("utf-8")
-        check("pins panel has a Hide/Show toggle",
-              'id="pins-toggle"' in mtext and 'aria-expanded' in mtext)
-        check("pins toggle collapses only the pin list",
-              '#pins.collapsed #pinlist' in mtext)
-        check("pins and directions toggles are independent",
-              'id="pins-toggle"' in mtext and 'id="dir-toggle"' in mtext
-              and 'pinsPanel.classList.toggle("collapsed")' in mtext
-              and 'dirPanel.classList.toggle("collapsed")' in mtext)
+        check("pins panel is a tab in the slide-out",
+              'data-panel="pins"' in mtext and 'id="panels-toggle"' in mtext)
+        check("pins tab shows only the pins panel",
+              "function showPanel" in mtext
+              and 'classList.toggle("active"' in mtext)
+        check("pins and directions are separate tabs",
+              'data-panel="pins"' in mtext
+              and 'data-panel="directions-panel"' in mtext
+              and 'aria-selected' in mtext)
 
         # 42. Map drawings for grid-down planning (2026-11-24): draw
         # a marker, line, polygon (area) or circle (radius), give it
@@ -3563,6 +3603,22 @@ CREATE VIRTUAL TABLE addresses_fts USING fts5(
                   "water", "food", "fuel", "medical", "shelter",
                   "hazard", "rally", "other"},
               f"got {sorted(_PY_DRAW_TYPES)}")
+        # Bug hunt 2026-11-29: a JSON boolean is not a number —
+        # float(True) is 1.0, so a coordinate or radius sent as
+        # `true` was silently accepted as 1. valid_drawing must
+        # reject booleans outright.
+        from drawings import valid_drawing as _valid_drawing
+        check("a boolean coordinate is rejected (true is not a number)",
+              not _valid_drawing({"id": "bool-lat", "kind": "marker",
+                  "type": "water", "label": "X",
+                  "geometry": {"lat": True, "lon": -71.0}}),
+              "valid_drawing accepted lat=true")
+        check("a boolean radius is rejected (true is not a number)",
+              not _valid_drawing({"id": "bool-r", "kind": "circle",
+                  "type": "fuel", "label": "X",
+                  "geometry": {"lat": 42.0, "lon": -71.0,
+                               "radius_m": True}}),
+              "valid_drawing accepted radius_m=true")
         import http.client as _http_client
 
         def _draw_get():
@@ -3759,10 +3815,9 @@ CREATE VIRTUAL TABLE addresses_fts USING fts5(
               'id="draw-type-filters"' in map_text
               and 'hiddenDrawTypes' in map_text
               and 'setFilter' in map_text)
-        check("drawings panel has its own Hide/Show toggle",
-              'id="drawings-toggle"' in map_text
-              and 'drawingsBox.classList.toggle("collapsed")' in map_text
-              and '#drawings.collapsed #drawings-body' in map_text)
+        check("drawings panel is a tab in the slide-out",
+              'data-panel="drawings"' in map_text
+              and 'id="panels-toggle"' in map_text)
         check("drawings panel is hidden for shared clients",
               'drawingsBox.style.display = "none"' in map_text)
         _style_load = map_text[map_text.find('map.on("style.load"'):
@@ -4009,7 +4064,7 @@ CREATE VIRTUAL TABLE addresses_fts USING fts5(
               f"got {hub.drawing_store.db_path}")
         check("checkout includes hub modules and offline resources",
               all(os.path.isfile(os.path.join(BASE_DIR, name)) for name in (
-                  "pins.py", "weather.py", "meshcore_link.py", "family_plan_store.py", "sqlite_files.py", "routing.py", "routing_build.py", "plugins/inventory.py",
+                  "pins.py", "weather.py", "meshcore_link.py", "power_calc.py", "family_plan_store.py", "sqlite_files.py", "routing.py", "routing_build.py", "plugins/inventory.py",
                   "scripts/setup-download-resources.ps1")))  # pandora.png is in the repo via git push, not staged (binary)
         paths_txt_path = os.path.join(BASE_DIR, "..", "github-staging", "paths.txt")
         if os.path.isfile(paths_txt_path):
@@ -4090,7 +4145,7 @@ CREATE VIRTUAL TABLE addresses_fts USING fts5(
         _code, _body = get(base, "/map")
         _map_text = _body.decode("utf-8")
         check("map page has the clustered repeater layer, type filters, panel and cards",
-              'id="repeaters"' in _map_text and 'id="repeaters-toggle"' in _map_text
+              'id="repeaters"' in _map_text
               and 'id="rep-type-filters"' in _map_text and 'id="rep-list"' in _map_text
               and "cluster: true" in _map_text and '"repeaters-" + kind + "-src"' in _map_text
               and '"repeaters-" + kind + "-clusters"' in _map_text and "repCardHtml" in _map_text
@@ -4368,6 +4423,2913 @@ CREATE VIRTUAL TABLE addresses_fts USING fts5(
         check("family tile shows recently heard nodes (the radio's own repeater)",
               "Heard recently" in text,
               "heard-recently line missing from the family tile")
+
+        # 46. Power management calculator (2026-11-28): nav dropdowns
+        # under each top-nav item, and under Inventory a Power
+        # management tool that works out whether the entered load
+        # runs on the generator or the battery backup, and for how
+        # long. The calculator is server-side (power_calc.py, one
+        # implementation); the client POSTs the setup on change and
+        # the server saves + returns results. Localhost-only: the
+        # household's power setup is private, like inventory.
+        try:
+            import power_calc as _pc_mod
+        except ImportError:
+            _pc_mod = None
+        check("power_calc module exists",
+              _pc_mod is not None, "power_calc.py missing")
+        if _pc_mod is not None:
+            # 46a. Calculator math — the 49 scratch cases, folded in
+            # with the same worked numbers (independent expectations,
+            # not recomputed by the code under test).
+            _devices = [
+                {"name": "Refrigerator", "running_w": 150, "surge_w": 600,
+                 "qty": 1, "hours_per_day": 8},
+                {"name": "LED lights", "running_w": 20, "surge_w": 20,
+                 "qty": 2, "hours_per_day": 5}]
+            _t = _pc_mod.device_totals(_devices)
+            # peak = 150 + 40 = 190; surge = 600 + 40 = 640
+            # daily = 150*8 + 20*2*5 = 1200 + 200 = 1400
+            check("power totals peak 190", _t["peak_w"] == 190, str(_t))
+            check("power totals surge 640", _t["surge_w"] == 640, str(_t))
+            check("power totals daily 1400 Wh", _t["daily_wh"] == 1400, str(_t))
+            check("power totals per-device daily energy",
+                  _t["per_device"][0]["daily_wh"] == 1200
+                  and _t["per_device"][1]["daily_wh"] == 200, str(_t))
+            check("power totals empty load is zero",
+                  _pc_mod.device_totals([])["peak_w"] == 0)
+            # Battery: 100 W load on 1000 Wh usable -> 10 hours.
+            _setup = {"devices": [{"name": "Load", "running_w": 100,
+                                    "surge_w": 100, "qty": 1,
+                                    "hours_per_day": 24}],
+                      "generator": {},
+                      "battery": {"capacity_wh": 1000, "inverter_w": 500,
+                                  "efficiency_pct": 100, "dod_pct": 100}}
+            _r = _pc_mod.calculate_power(_setup)
+            _b = _r["battery"]
+            check("power battery usable is 1000 Wh", _b["usable_wh"] == 1000, str(_b))
+            check("power battery runtime is 10 h on 100 W",
+                  _b["runtime_hours"] == 10, str(_b))
+            check("power battery fits the load", _b["fits"] is True, str(_b))
+            check("power battery limiting factor is capacity",
+                  _b["limiting_factor"] == "battery capacity", str(_b))
+            # Battery from Ah x volts: 100 Ah x 12 V = 1200 Wh;
+            # DoD 50%, efficiency 90% -> 540 usable -> 5.4 h.
+            _setup = {"devices": [{"name": "Load", "running_w": 100,
+                                    "surge_w": 100, "qty": 1,
+                                    "hours_per_day": 24}],
+                      "generator": {},
+                      "battery": {"capacity_ah": 100, "capacity_v": 12,
+                                  "inverter_w": 500, "efficiency_pct": 90,
+                                  "dod_pct": 50}}
+            _r = _pc_mod.calculate_power(_setup)
+            _b = _r["battery"]
+            check("power battery Ah x V gives 1200 Wh capacity",
+                  _b["capacity_wh"] == 1200, str(_b))
+            check("power battery usable is 540 Wh after DoD and efficiency",
+                  abs(_b["usable_wh"] - 540) <= 0.05, str(_b))
+            check("power battery runtime is 5.4 h",
+                  abs(_b["runtime_hours"] - 5.4) <= 0.05, str(_b))
+            # Battery inverter overload: 2000 W on a 1000 W inverter.
+            _setup = {"devices": [{"name": "Heater", "running_w": 2000,
+                                    "surge_w": 2000, "qty": 1,
+                                    "hours_per_day": 4}],
+                      "generator": {},
+                      "battery": {"capacity_wh": 5000, "inverter_w": 1000,
+                                  "efficiency_pct": 90, "dod_pct": 80}}
+            _r = _pc_mod.calculate_power(_setup)
+            _b = _r["battery"]
+            check("power battery overload does not fit",
+                  _b["fits"] is False, str(_b))
+            check("power battery overload limiting factor is inverter watts",
+                  _b["limiting_factor"] == "inverter watts", str(_b))
+            check("power battery overload has no runtime",
+                  _b["runtime_hours"] is None, str(_b))
+            # Battery surge overload: running fits, surge does not.
+            _setup = {"devices": [{"name": "Fridge", "running_w": 150,
+                                    "surge_w": 600, "qty": 1,
+                                    "hours_per_day": 8}],
+                      "generator": {},
+                      "battery": {"capacity_wh": 5000, "inverter_w": 500,
+                                  "inverter_surge_w": 550,
+                                  "efficiency_pct": 90, "dod_pct": 80}}
+            _r = _pc_mod.calculate_power(_setup)
+            _b = _r["battery"]
+            check("power battery surge overload does not fit",
+                  _b["fits"] is False, str(_b))
+            check("power battery surge limiting factor is inverter surge watts",
+                  _b["limiting_factor"] == "inverter surge watts", str(_b))
+            # Battery with a capacity but no inverter watts entered:
+            # a missing rating is no constraint (the tool judges on
+            # what was entered), so the fit is judged on energy
+            # alone — runtime from usable Wh, limiting factor the
+            # battery capacity.
+            _setup = {"devices": [{"name": "Load", "running_w": 100,
+                                    "surge_w": 100, "qty": 1,
+                                    "hours_per_day": 24}],
+                      "generator": {},
+                      "battery": {"capacity_wh": 1000,
+                                  "efficiency_pct": 100, "dod_pct": 100}}
+            _r = _pc_mod.calculate_power(_setup)
+            _b = _r["battery"]
+            check("power battery without inverter watts fits on energy alone",
+                  _b["fits"] is True and _b["runtime_hours"] == 10, str(_b))
+            check("power battery without inverter watts is limited by capacity",
+                  _b["limiting_factor"] == "battery capacity", str(_b))
+            # Generator: 1000 W load, 2000/3000 W generator,
+            # 1.0 gal/h at full load, 5 gal on hand -> 0.5 load
+            # fraction, 0.5 gal/h, 10 h runtime, 1.0 day.
+            _setup = {"devices": [{"name": "Load", "running_w": 1000,
+                                    "surge_w": 1200, "qty": 1,
+                                    "hours_per_day": 10}],
+                      "generator": {"running_w": 2000, "surge_w": 3000,
+                                    "fuel_type": "gasoline",
+                                    "fuel_on_hand_gal": 5,
+                                    "full_load_gph": 1.0},
+                      "battery": {}}
+            _r = _pc_mod.calculate_power(_setup)
+            _g = _r["generator"]
+            check("power generator fits the load", _g["fits"] is True, str(_g))
+            check("power generator load fraction is 0.5",
+                  abs(_g["load_fraction"] - 0.5) <= 0.05, str(_g))
+            check("power generator fuel use is 0.5 gal/h at half load",
+                  abs(_g["fuel_use_gph"] - 0.5) <= 0.05, str(_g))
+            check("power generator runtime is 10 h on 5 gal",
+                  abs(_g["runtime_hours"] - 10) <= 0.05, str(_g))
+            check("power generator days is 1.0",
+                  abs(_g["days"] - 1.0) <= 0.05, str(_g))
+            check("power generator limiting factor is fuel",
+                  _g["limiting_factor"] == "fuel", str(_g))
+            # Generator running overload: 2001 W on a 2000 W unit.
+            _setup = {"devices": [{"name": "Load", "running_w": 2001,
+                                    "surge_w": 2001, "qty": 1,
+                                    "hours_per_day": 4}],
+                      "generator": {"running_w": 2000, "surge_w": 3000,
+                                    "fuel_on_hand_gal": 5,
+                                    "full_load_gph": 1.0},
+                      "battery": {}}
+            _r = _pc_mod.calculate_power(_setup)
+            _g = _r["generator"]
+            check("power generator running overload does not fit",
+                  _g["fits"] is False, str(_g))
+            check("power generator running limiting factor is running watts",
+                  _g["limiting_factor"] == "running watts", str(_g))
+            check("power generator running overload has no runtime",
+                  _g["runtime_hours"] is None, str(_g))
+            # Generator surge overload: running fits, surge does not.
+            _setup = {"devices": [{"name": "Pump", "running_w": 1500,
+                                    "surge_w": 3000, "qty": 1,
+                                    "hours_per_day": 2}],
+                      "generator": {"running_w": 2000, "surge_w": 2500,
+                                    "fuel_on_hand_gal": 5,
+                                    "full_load_gph": 1.0},
+                      "battery": {}}
+            _r = _pc_mod.calculate_power(_setup)
+            _g = _r["generator"]
+            check("power generator surge overload does not fit",
+                  _g["fits"] is False, str(_g))
+            check("power generator surge limiting factor is surge watts",
+                  _g["limiting_factor"] == "surge watts", str(_g))
+            # Empty setup: no generator, no battery, no devices.
+            _r = _pc_mod.calculate_power({"devices": [], "generator": {},
+                                    "battery": {}})
+            check("power empty setup has no generator",
+                  _r["generator"] is None, str(_r))
+            check("power empty setup has no battery",
+                  _r["battery"] is None, str(_r))
+            check("power empty setup totals are zero",
+                  _r["totals"]["peak_w"] == 0, str(_r))
+            check("power empty setup verdict says no devices yet",
+                  _r["verdict"]["has_devices"] is False, str(_r))
+            # Validation rejects bad input with plain messages.
+            for _bad, _label in (
+                    ({"devices": [{"name": "X", "running_w": 100,
+                                   "surge_w": 50, "qty": 1,
+                                   "hours_per_day": 4}],
+                      "generator": {}, "battery": {}},
+                     "surge below running"),
+                    ({"devices": [{"name": "X", "running_w": 100,
+                                   "surge_w": 100, "qty": 1,
+                                   "hours_per_day": 25}],
+                      "generator": {}, "battery": {}},
+                     "hours over 24"),
+                    ({"devices": [{"name": "X", "running_w": -5,
+                                   "surge_w": 10, "qty": 1,
+                                   "hours_per_day": 4}],
+                      "generator": {}, "battery": {}},
+                     "negative watts"),
+                    ({"devices": [{"name": "X", "running_w": True,
+                                   "surge_w": 10, "qty": 1,
+                                   "hours_per_day": 4}],
+                      "generator": {}, "battery": {}},
+                     "bool as watts"),
+                    ({"devices": [], "generator": {"fuel_type": "kerosene"},
+                      "battery": {}}, "bad fuel type"),
+                    ({"devices": [], "generator": {},
+                      "battery": {"efficiency_pct": 0}}, "efficiency 0"),
+                    ({"devices": [], "generator": {},
+                      "battery": {"dod_pct": 101}}, "DoD over 100"),
+                    ({"devices": [], "generator": {"surge_w": 100,
+                                                    "running_w": 200},
+                      "battery": {}}, "generator surge below running")):
+                try:
+                    _pc_mod.validate_setup(_bad)
+                    check("power validation rejects " + _label, False,
+                          "no error raised")
+                except ValueError:
+                    check("power validation rejects " + _label, True)
+            _ok = {"devices": [{"name": "Fridge", "running_w": 150,
+                                "surge_w": 600, "qty": 1,
+                                "hours_per_day": 8}],
+                   "generator": {"running_w": 2000, "surge_w": 3000,
+                                 "fuel_type": "gasoline",
+                                 "fuel_on_hand_gal": 5,
+                                 "full_load_gph": 1.0},
+                   "battery": {"capacity_wh": 1000, "inverter_w": 500,
+                               "efficiency_pct": 90, "dod_pct": 80}}
+            try:
+                _pc_mod.validate_setup(_ok)
+                check("power validation accepts a good setup", True)
+            except ValueError as exc:
+                check("power validation accepts a good setup", False, str(exc))
+            # Device library: typical presets, all valid devices.
+            check("power library has a refrigerator",
+                  any(d["name"] == "Refrigerator"
+                      for d in _pc_mod.DEVICE_LIBRARY))
+            check("power library has a well pump",
+                  any("Well pump" in d["name"]
+                      for d in _pc_mod.DEVICE_LIBRARY))
+            check("power library router is always on",
+                  any(d["name"] == "Internet router"
+                      and d["hours_per_day"] == 24
+                      for d in _pc_mod.DEVICE_LIBRARY))
+            check("power library entries are all valid devices",
+                  all(_pc_mod.validate_device(d) is None
+                      for d in _pc_mod.DEVICE_LIBRARY))
+            check("power library has at least 14 presets",
+                  len(_pc_mod.DEVICE_LIBRARY) >= 14,
+                  str(len(_pc_mod.DEVICE_LIBRARY)))
+            # Store: empty default, round-trip, rejects bad input.
+            _fd, _store_path = tempfile.mkstemp(suffix=".db")
+            os.close(_fd)
+            os.unlink(_store_path)
+            _store = _pc_mod.PowerStore(_store_path)
+            check("power store loads the empty default",
+                  _store.load() == _pc_mod.default_setup())
+            _store.save(_ok)
+            check("power store round-trips a setup",
+                  _store.load() == _ok, str(_store.load()))
+            try:
+                _store.save({"devices": [{"name": "X", "running_w": 1,
+                                          "surge_w": 0, "qty": 1,
+                                          "hours_per_day": 1}],
+                             "generator": {}, "battery": {}})
+                check("power store save rejects a bad setup", False,
+                      "no error raised")
+            except ValueError:
+                check("power store save rejects a bad setup", True)
+            os.unlink(_store_path)
+
+        # 46b. API: GET/POST /api/power, localhost-only, autosave.
+        def _power_get():
+            try:
+                _code, _body = get(base, "/api/power")
+                return _code, json.loads(_body)
+            except urllib.error.HTTPError as exc:
+                return exc.code, {}
+        def _power_post(body):
+            try:
+                _code, _body = post(base, "/api/power", body)
+                return _code, json.loads(_body)
+            except urllib.error.HTTPError as exc:
+                return exc.code, {}
+        code, _power = _power_get()
+        check("power API starts empty (200, no devices)",
+              code == 200 and _power.get("setup", {}).get("devices") == []
+              and _power.get("verdict", {}).get("has_devices") is False,
+              f"got {code} {_power}")
+        code, _power = _power_post(
+            {"devices": [{"name": "Load", "running_w": 100, "surge_w": 100,
+                          "qty": 1, "hours_per_day": 24}],
+             "generator": {},
+             "battery": {"capacity_wh": 1000, "inverter_w": 500,
+                         "efficiency_pct": 100, "dod_pct": 100}})
+        check("power POST saves a setup and returns 10 h of battery runtime",
+              code == 200
+              and _power.get("battery", {}).get("runtime_hours") == 10,
+              f"got {code} {_power}")
+        code, _power = _power_get()
+        check("power GET returns the saved setup",
+              code == 200 and len(_power.get("setup", {}).get("devices", [])) == 1
+              and _power["setup"]["devices"][0]["name"] == "Load",
+              f"got {code} {_power}")
+        try:
+            post(base, "/api/power",
+                 {"devices": [{"name": "X", "running_w": 100, "surge_w": 50,
+                               "qty": 1, "hours_per_day": 4}],
+                  "generator": {}, "battery": {}})
+            check("power POST rejects a bad setup (400)", False)
+        except urllib.error.HTTPError as exc:
+            check("power POST rejects a bad setup (400)",
+                  exc.code == 400, f"got {exc.code}")
+        try:
+            req = urllib.request.Request(
+                base + "/api/power",
+                data=json.dumps({"devices": [], "generator": {},
+                                 "battery": {}}).encode(),
+                headers={"Content-Type": "application/json"}, method="POST")
+            urllib.request.urlopen(req, timeout=10)
+            check("power POST without Origin is rejected (403)", False)
+        except urllib.error.HTTPError as exc:
+            check("power POST without Origin is rejected (403)",
+                  exc.code == 403, f"got {exc.code}")
+        _code, _ = _shared_req("GET", "/api/power")
+        check("power API is localhost-only: shared client GET is refused (403)",
+              _code == 403, f"got {_code}")
+        _code, _ = _shared_req("POST", "/api/power",
+                               {"devices": [], "generator": {}, "battery": {}})
+        check("power API is localhost-only: shared client POST is refused (403)",
+              _code == 403, f"got {_code}")
+        code, _power = _power_get()
+        check("power store is unchanged after the refused writes",
+              code == 200 and len(_power.get("setup", {}).get("devices", [])) == 1,
+              f"got {code} {_power}")
+        code, _power = _power_post({"devices": [], "generator": {},
+                                    "battery": {}})
+        check("power POST of an empty setup clears it back to empty",
+              code == 200 and _power.get("setup", {}).get("devices") == []
+              and _power.get("verdict", {}).get("has_devices") is False,
+              f"got {code} {_power}")
+
+        # 46c. UI: dropdowns under each nav item, Power management
+        # under Inventory, and the power view itself.
+        check("nav has dropdown wrappers under the menu items",
+              'class="nav-item"' in text and 'class="nav-menu"' in text,
+              "nav-item or nav-menu missing from the served page")
+        check("Inventory dropdown contains Power management",
+              "Power management" in text and '/?view=power' in text,
+              "Power management link missing from the served page")
+        check("power view section exists",
+              'id="power-view"' in text and 'id="power-title"' in text,
+              "power-view section missing from the served page")
+        check("power view has a device table with library add",
+              'id="power-devices"' in text
+              and 'id="power-add-library"' in text,
+              "device table or library add missing from the power view")
+        check("power view has generator and battery forms",
+              'id="power-gen-running"' in text
+              and 'id="power-bat-wh"' in text,
+              "generator or battery form missing from the power view")
+        check("power view shows results and the assumptions note",
+              'id="power-results"' in text
+              and 'id="power-assumptions"' in text,
+              "results panel or assumptions note missing")
+        check("power view joins the view system (localhost-only, like inventory)",
+              "power" in text and "refreshPowerView" in text
+              and "view === 'power' && !sharedClient" in text,
+              "power view wiring missing from renderView")
+        check("Power management link is hidden for shared clients",
+              "power-view-link" in text and "sharedClient" in text,
+              "power link hiding missing from loadStatus")
+
+        # 46d. Dropdown contents: every menu carries the specified
+        # links, not just Inventory (Spec review finding a1 — §46c
+        # only proved the Inventory menu before).
+        check("Command Center dropdown has the five designed links",
+              '<a href="/">Command Center</a>' in text
+              and '<a href="/#briefing">Daily briefing</a>' in text
+              and '<a href="/#launchers">Quick tools</a>' in text
+              and '<a href="/#tile-library">Library sources</a>' in text
+              and '<a href="/#bookmarks">Saved items</a>' in text,
+              "Command Center dropdown contents missing")
+        check("Map dropdown has the five designed links",
+              '<a href="/map">Open map</a>' in text
+              and '<a href="/map#pins">Saved pins</a>' in text
+              and '<a href="/map#drawings">Drawn items</a>' in text
+              and '<a href="/map#repeaters">Repeaters</a>' in text
+              and '<a href="/map#directions-panel">Directions</a>' in text,
+              "Map dropdown contents missing")
+        check("Library dropdown has the four designed links",
+              '<a href="/?view=library">Search the library</a>' in text
+              and '<a href="/kiwix/">Wikipedia</a>' in text
+              and '<a href="/?source=recoll">Field Manuals</a>' in text
+              and '<a id="library-browse-myfiles-menu" href="/?source=myfiles">My Files</a>' in text,
+              "Library dropdown contents missing")
+        check("Inventory dropdown has Supplies and Power management",
+              '<a href="/?view=inventory">Supplies</a>' in text
+              and '<a id="power-view-link" href="/?view=power">Power management</a>' in text,
+              "Inventory dropdown contents missing")
+        check("Family Plan dropdown has the four designed links",
+              '<a href="/?view=family-plan">Family plan</a>' in text
+              and '<a href="/?view=family-plan#fp-points">Meeting points</a>' in text
+              and '<a href="/?view=family-plan#fp-contacts">Emergency contacts</a>' in text
+              and '<a href="/?view=family-plan#fp-readiness">Readiness</a>' in text,
+              "Family Plan dropdown contents missing")
+        check("Settings dropdown has the three designed links",
+              '<a href="/?view=settings">Settings</a>' in text
+              and '<a href="/?view=settings#offline-readiness">Offline readiness</a>' in text
+              and '<a href="/?view=settings#hotspot-settings">Hotspot sharing</a>' in text,
+              "Settings dropdown contents missing")
+        # 46e. The power URL itself serves the page carrying the
+        # power view (Spec review finding a2 — §46c only grepped
+        # the homepage for the view wiring string before).
+        _code, _pbody = get(base, "/?view=power")
+        _ptext = _pbody.decode("utf-8")
+        check("/?view=power serves the page with the power view",
+              _code == 200 and 'id="power-view"' in _ptext
+              and 'id="power-view-link"' in _ptext,
+              f"got {_code}")
+
+        # 47. Light is the main map (2026-11-28, item 20): the
+        # "Map look" select defaults to Light, labelled the main
+        # map; Dark stays as an option. Pins and drawings must be
+        # legible on the light background (#e8e4dc), so the
+        # drawing colours, the directions line and the pin marker
+        # are checked against it with a WCAG contrast ratio.
+        import re as _re
+
+        def _lum(hex6):
+            r = int(hex6[1:3], 16) / 255.0
+            g = int(hex6[3:5], 16) / 255.0
+            b = int(hex6[5:7], 16) / 255.0
+            f = lambda c: c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+            r, g, b = f(r), f(g), f(b)
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+        def _contrast(a, b):
+            la, lb = _lum(a), _lum(b)
+            hi, lo = max(la, lb), min(la, lb)
+            return (hi + 0.05) / (lo + 0.05)
+
+        _mcode, _mbody = get(base, "/map")
+        _map = _mbody.decode("utf-8")
+        _hcode, _hbody = get(base, "/")
+        _htext = _hbody.decode("utf-8")
+        check("/map serves the map page",
+              _mcode == 200 and 'id="map-look"' in _map, f"got {_mcode}")
+        check("style picker defaults to Light as the main map",
+              '<option value="light" selected>Light — main map</option>' in _map
+              and '<option value="dark" selected>' not in _map
+              and "Dark — main map" not in _map,
+              "Light is not the selected main map")
+        check("Dark stays available as a style option",
+              '<option value="dark">Dark — street map</option>' in _map
+              and 'href="/map?style=dark"' in _htext,
+              "Dark option missing")
+        check("map opens on Light by default (no ?style= needed)",
+              '? requestedStyle : "light"'
+              in " ".join(_map.split()),
+              "JS default is not light")
+        check("map tile lists Light first (the main map)",
+              _htext.find('href="/map?style=light"') >= 0
+              and _htext.find('href="/map?style=light"')
+              < _htext.find('href="/map?style=dark"'),
+              "Light is not first in the map tile")
+        # Drawing colours: parsed from the DRAW_TYPES block in
+        # the served map (scoped to that block so the repeater
+        # colours, which share the same shape, are not picked
+        # up), checked against the light background (#e8e4dc)
+        # and the dark one (#050709), and distinct from each
+        # other.
+        _dt_start = _map.find("var DRAW_TYPES = {")
+        _dt_block = _map[_dt_start:_map.find("};", _dt_start)]
+        _cols = dict(_re.findall(
+            r'"(\w+)": \{ label: "[^"]+", color: "(#[0-9A-Fa-f]{6})" \}', _dt_block))
+        check("all eight drawing types have a colour",
+              len(_cols) == 8, f"found {sorted(_cols)}")
+        _bad_light = {k: v for k, v in _cols.items()
+                      if _contrast(v, "#e8e4dc") < 3.0}
+        _bad_dark = {k: v for k, v in _cols.items()
+                     if _contrast(v, "#050709") < 3.0}
+        check("drawing colours are legible on the light background (>=3:1)",
+              not _bad_light, f"too light on light: {_bad_light}")
+        check("drawing colours stay legible on the dark background (>=3:1)",
+              not _bad_dark, f"too dark on dark: {_bad_dark}")
+        check("drawing colours are distinct from each other",
+              len(set(_cols.values())) == len(_cols),
+              "duplicate drawing colours")
+        # Directions line: the colour in addDirectionsLine.
+        _dir_fn = _map[_map.find("function addDirectionsLine"):]
+        _dir_col = _re.search(r'"line-color": "(#[0-9A-Fa-f]{6})"', _dir_fn)
+        check("directions line colour is legible on the light background",
+              _dir_col and _contrast(_dir_col.group(1), "#e8e4dc") >= 3.0,
+              f"directions colour {_dir_col.group(1) if _dir_col else None}")
+        # Pin marker: the .mkpin fill in the map CSS. It is a
+        # token now (var(--pin-on-light), item 44); resolve the
+        # token's value from :root before computing the contrast
+        # — the check still asserts the same >= 3:1 on the same
+        # resolved colour, it just follows the indirection.
+        _mkpin = _re.search(
+            r'\.mkpin \{[^}]*background: (#[0-9A-Fa-f]{6}|var\(--pin-on-light\));',
+            _map)
+        _mkpin_col = _mkpin.group(1) if _mkpin else None
+        if _mkpin_col == "var(--pin-on-light)":
+            _pin_tok = _re.search(r"--pin-on-light: (#[0-9A-Fa-f]{6});",
+                                  _map)
+            _mkpin_col = _pin_tok.group(1) if _pin_tok else None
+        check("pin marker fill is legible on the light background",
+              _mkpin_col and _contrast(_mkpin_col, "#e8e4dc") >= 3.0,
+              f"pin fill {_mkpin_col}")
+
+        # 48. ATAK area picker (2026-11-28, item 22): each
+        # choice's coverage is obvious from its label, Braintree
+        # is the default area, and the picker is clearly
+        # choosing which ATAK map to show.
+        from hub import _trex_label as _trex_label_fn
+        _trex_label = _trex_label_fn if callable(_trex_label_fn) else None
+        _labels = {
+            ("trex-arms-19TCG3056073516-atak-z12-15", 15):
+                "Braintree — default area, detailed",
+            ("usgs-massachusetts-z12-15", 15):
+                "Massachusetts — whole state, detailed",
+            ("usgs-new-england-z10-12", 12):
+                "New England — all 6 states, overview",
+            ("usgs-new-york-z12-15", 15):
+                "New York — whole state, detailed",
+            ("usgs-new-jersey-z12-15", 15):
+                "New Jersey — whole state, detailed",
+            ("usgs-pennsylvania-z12-15", 15):
+                "Pennsylvania — whole state, detailed",
+        }
+        _got = {}
+        if callable(_trex_label):
+            _got = {(lid, z): _trex_label(lid, z) for (lid, z) in _labels}
+        check("ATAK labels state what each layer covers and how detailed it is",
+              _got == _labels,
+              f"got {_got}" if _got else "no _trex_label method")
+        check("ATAK detail level follows the layer zoom range",
+              callable(_trex_label)
+              and "overview" in _trex_label("usgs-new-england-z10-12", 12)
+              and "detailed" in _trex_label("usgs-new-england-z10-12", 15),
+              "detail is not zoom-derived")
+        check("an unknown ATAK layer id still gets a clean label (no dangling comma)",
+              callable(_trex_label)
+              and ", " not in _trex_label("usgs-unknown-z12-15", 15)
+              and "usgs-unknown-z12-15" in _trex_label("usgs-unknown-z12-15", 15),
+              "unknown layer label is malformed")
+        check("ATAK default is Braintree (the default area), picked by id, not list order",
+              'indexOf("trex-arms")' in _map,
+              "default is still list order")
+        check("ATAK picker is labelled as choosing which ATAK map to show",
+              "ATAK map" in _map and "which ATAK map to show" in _map,
+              "picker label/hint missing")
+
+        # 49. Slide-out panel menu (2026-11-28, item 21): Saved
+        # Pins, Repeaters, Directions and Drawn items become one
+        # slide-out menu on the right, with a tab selector; only
+        # the selected panel is visible. Closed, the slide-out is
+        # fully off-canvas and takes no space; the map is
+        # full-width. The per-panel Hide/Show toggles are gone.
+        _sp = _map.find('<div id="side-panel">')
+        _sp_end = _map.find("<script", _sp)
+        _side = _map[_sp:_sp_end] if _sp >= 0 and _sp_end > _sp else ""
+        check("slide-out menu exists on the right of the map",
+              _sp >= 0 and "side-panel" in _map,
+              "no #side-panel")
+        check("slide-out is fully off-canvas when closed (takes no space)",
+              "#side-panel" in _map and "translateX(100%)" in _map
+              and "position: absolute" in _map,
+              "closed slide-out still takes space")
+        check("slide-out opens with a Panels button in the toolbar",
+              'id="panels-toggle"' in _map
+              and "side-panel" in _map,
+              "no Panels button")
+        check("tab bar selects which panel shows (Pins, Drawn items, Repeaters, Directions)",
+              'id="side-tabs"' in _map
+              and "showPanel" in _map
+              and all(t in _map for t in ("Pins", "Drawn items", "Repeaters", "Directions")),
+              "tab bar missing")
+        check("all four panels live inside the slide-out",
+              _sp >= 0 and all(pid in _side for pid in
+                               ('id="pins"', 'id="directions-panel"',
+                                'id="drawings"', 'id="repeaters"')),
+              "a panel is outside the slide-out")
+        check("per-panel Hide/Show toggles are gone",
+              all(tid not in _map for tid in
+                  ('id="pins-toggle"', 'id="dir-toggle"',
+                   'id="drawings-toggle"', 'id="repeaters-toggle"')),
+              "a per-panel toggle remains")
+        check("panel functionality is preserved in the slide-out",
+              all(eid in _map for eid in
+                  ('id="pinlist"', 'id="clearpins"',
+                   'id="rep-type-filters"', 'id="rep-list"',
+                   'id="dir-from"', 'id="dir-to"', 'id="dir-go"',
+                   'id="draw-type-filters"', 'id="draw-form"',
+                   'id="draw-list"', 'id="draw-save"')),
+              "a panel control is missing")
+        check("readiness mode hides the slide-out",
+              'id="side-panel"' in _map
+              and 'getElementById("side-panel")' in _map,
+              "readiness does not hide the slide-out")
+        check("print CSS hides the slide-out for map print",
+              "@media print" in _map and "#side-panel" in _map,
+              "print CSS does not hide the slide-out")
+
+        # 50. Drawing improvements (2026-11-28, item 23):
+        # measurements, shape editing, notes, import/export.
+        # 50a. Notes: the store round-trips a note (add/update/
+        # list), caps it at 500 chars, rejects a non-string note,
+        # and migrates a pre-note database.
+        from drawings import DrawingStore as _DS
+        code, _drawings = _draw_post({"action": "add", "drawing": {
+            "id": "test-note-1", "kind": "marker", "type": "water",
+            "label": "Well", "note": "Hand pump, needs a new handle.",
+            "geometry": {"lat": 42.21, "lon": -71.01}}})
+        check("drawings add stores a note",
+              code == 200 and any(
+                  d["id"] == "test-note-1"
+                  and d.get("note") == "Hand pump, needs a new handle."
+                  for d in _drawings["drawings"]),
+              f"got {code} {_drawings}")
+        code, _drawings = _draw_post({"action": "update", "drawing": {
+            "id": "test-note-1", "kind": "marker", "type": "water",
+            "label": "Well", "note": "Handle replaced 2026-11-28.",
+            "geometry": {"lat": 42.21, "lon": -71.01}}})
+        check("drawings update changes the note",
+              code == 200 and any(
+                  d["id"] == "test-note-1"
+                  and d.get("note") == "Handle replaced 2026-11-28."
+                  for d in _drawings["drawings"]),
+              f"got {code} {_drawings}")
+        code, _drawings = _draw_post({"action": "add", "drawing": {
+            "id": "test-note-2", "kind": "marker", "type": "food",
+            "label": "Garden", "note": "x" * 600,
+            "geometry": {"lat": 42.20, "lon": -71.00}}})
+        code, _drawings = _draw_get()
+        _n2 = next((d for d in _drawings["drawings"]
+                    if d["id"] == "test-note-2"), {})
+        check("note is capped at 500 characters",
+              len(_n2.get("note", "")) == 500,
+              f"got {len(_n2.get('note', ''))}")
+        try:
+            code, _ = post(base, "/api/drawings",
+                           {"action": "add", "drawing": {
+                               "id": "test-note-3", "kind": "marker",
+                               "type": "water", "label": "X", "note": 42,
+                               "geometry": {"lat": 42.0, "lon": -71.0}}})
+            check("drawings with a non-string note are rejected (400)",
+                  False, f"got {code}")
+        except urllib.error.HTTPError as exc:
+            check("drawings with a non-string note are rejected (400)",
+                  exc.code == 400, f"got {exc.code}")
+        # A database created before the note column existed still
+        # works (migration adds the column) and old rows read ''.
+        import sqlite3 as _sqlite3
+        _old_db = os.path.join(tmp, "drawings-old.db")
+        _conn = _sqlite3.connect(_old_db)
+        _conn.executescript(
+            "CREATE TABLE drawings (id TEXT PRIMARY KEY, kind TEXT NOT NULL,"
+            " type TEXT NOT NULL, label TEXT NOT NULL DEFAULT '',"
+            " geometry TEXT NOT NULL DEFAULT '{}',"
+            " created TEXT NOT NULL DEFAULT '',"
+            " updated TEXT NOT NULL DEFAULT '');")
+        _conn.execute(
+            "INSERT INTO drawings (id, kind, type, label, geometry, created, updated)"
+            " VALUES ('old-1', 'marker', 'water', 'Old well',"
+            " '{\"lat\": 42.21, \"lon\": -71.01}', '2026-11-24', '2026-11-24')")
+        _conn.commit()
+        _conn.close()
+        _old_store = _DS(_old_db)
+        _old_list = _old_store.list_drawings()
+        _old_store.add_drawing({"id": "old-2", "kind": "marker",
+                                "type": "food", "label": "New",
+                                "note": "Added after migration.",
+                                "geometry": {"lat": 42.20, "lon": -71.00}})
+        _old_list = _old_store.list_drawings()
+        check("pre-note database migrates (old rows read an empty note)",
+              len(_old_list) == 2
+              and _old_list[0].get("note") == ""
+              and _old_list[1].get("note") == "Added after migration.",
+              f"got {_old_list}")
+        check("note is shown in the Drawn items panel (escaped, not raw HTML)",
+              'note.textContent = d.note' in _map
+              and 'id="draw-note"' in _map,
+              "panel does not show the note via textContent")
+        # 50b. Measurements: the pure JS functions (between the
+        # markers, plus haversineKm) run under node and give
+        # geodesic values.
+        _m_start = _map.find("// -- drawing-measurements (item 23)")
+        _m_end = _map.find("// -- end drawing-measurements --", _m_start)
+        _meas_js = _map[_m_start:_m_end] if _m_start >= 0 and _m_end > _m_start else ""
+        _hav = _re.search(
+            r"  function haversineKm\(lat1, lon1, lat2, lon2\) \{.*?\n  \}",
+            _map, _re.DOTALL)
+        _hav_js = _hav.group(0) if _hav else ""
+        _node_stubs = ("var DRAW_TYPES = {water:{},food:{},fuel:{},medical:{},shelter:{},hazard:{},rally:{},other:{}};"
+            "var _nid = 0; function newDrawId() { return 'import-' + (++_nid); }")
+        _node_script = _hav_js + "\n" + _node_stubs + "\n" + _meas_js + "\n" + (
+            "var out = {};"
+            "out.lineKm = drawDistanceKm([[42.20, -71.00], [42.21, -71.00]]);"
+            "out.squareSqM = drawAreaSqM([[42.20, -71.00], [42.20, -70.99], [42.21, -70.99], [42.21, -71.00]]);"
+            "out.fmtDist = formatDistance(1.5);"
+            "out.fmtDistM = formatDistance(0.5);"
+            "out.fmtArea = formatArea(100000);"
+            "out.fmtAreaBig = formatArea(3000000);"
+            "out.lineMeasure = drawMeasure({kind: \"line\", geometry: {points: [[42.20, -71.00], [42.21, -71.00]]}});"
+            "out.polyMeasure = drawMeasure({kind: \"polygon\", geometry: {points: [[42.20, -71.00], [42.20, -70.99], [42.21, -70.99], [42.21, -71.00]]}});"
+            "out.circleMeasure = drawMeasure({kind: \"circle\", geometry: {lat: 42.21, lon: -71.01, radius_m: 500}});"
+            "out.impOk = validateImportFeature({type: \"Feature\", properties: {label: \"Well\", type: \"water\", note: \"Hand pump.\"}, geometry: {type: \"Point\", coordinates: [-71.01, 42.21]}});"
+            "out.impBadKind = validateImportFeature({type: \"Feature\", properties: {label: \"X\"}, geometry: {type: \"MultiPoint\", coordinates: [[-71.0, 42.2]]}});"
+            "out.impXss = validateImportFeature({type: \"Feature\", properties: {}, geometry: {type: \"<img src=x onerror=alert(1)>\", coordinates: []}});"
+            "out.impTooMany = validateImportFeature({type: \"Feature\", properties: {}, geometry: {type: \"LineString\", coordinates: Array.from({length: 501}, function () { return [-71.0, 42.2]; })}});"
+            "console.log(JSON.stringify(out));")
+        _meas = run_node(_node_script) or {}
+        check_node("line distance is a geodesic (haversine) distance",
+              abs(_meas.get("lineKm", -1) - 1.1119) < 0.02,
+              f"got {_meas.get('lineKm')}")
+        check_node("polygon area is a geodesic area",
+              abs(_meas.get("squareSqM", -1) - 916000) / 916000 < 0.05,
+              f"got {_meas.get('squareSqM')}")
+        check_node("distance formats in miles above 1 km, metres below",
+              _meas.get("fmtDist") == "0.9 mi"
+              and _meas.get("fmtDistM") == "500 m",
+              f"got {_meas.get('fmtDist')} / {_meas.get('fmtDistM')}")
+        check_node("area formats in acres, then square miles above 640 acres",
+              _meas.get("fmtArea") == "24.7 acres"
+              and _meas.get("fmtAreaBig") == "1.2 sq mi",
+              f"got {_meas.get('fmtArea')} / {_meas.get('fmtAreaBig')}")
+        check_node("line measurement is its distance",
+              _meas.get("lineMeasure") == "0.7 mi",
+              f"got {_meas.get('lineMeasure')}")
+        check_node("polygon measurement is its area",
+              _meas.get("polyMeasure") == "226.3 acres",
+              f"got {_meas.get('polyMeasure')}")
+        check_node("circle measurement is radius and area",
+              _meas.get("circleMeasure") == "radius 500 m \u00b7 194.1 acres",
+              f"got {_meas.get('circleMeasure')}")
+        check("measurement shows in the panel summary",
+              "drawMeasure(d)" in _map,
+              "drawSummary does not use drawMeasure")
+        # 50c. Shape editing: an edit-shape mode with draggable
+        # vertices (and a circle radius handle), persisted through
+        # the existing update path.
+        check("shape editing mode exists (drag a marker, drag vertices, circle handles)",
+              "startShapeEdit" in _map and "shapeHandles" in _map
+              and "draggingHandle" in _map and "vertex" in _map,
+              "no shape-edit mode")
+        check("edited shape persists through the update path",
+              "drawingsPost({ action: \"update\"" in _map,
+              "update does not carry the edited geometry")
+        # 50d. Import/export: GeoJSON download (all or filtered)
+        # and a validated GeoJSON upload.
+        check("export downloads the drawings as GeoJSON",
+              'id="draw-export"' in _map and "exportDrawings" in _map
+              and "FeatureCollection" in _map and "Blob" in _map,
+              "no GeoJSON export")
+        check("import takes a GeoJSON file and validates it",
+              'id="draw-import"' in _map and "importDrawings" in _map
+              and "validateImportFeature" in _map,
+              "no GeoJSON import")
+        check_node("import accepts a valid marker feature",
+              isinstance(_meas.get("impOk"), dict)
+              and _meas["impOk"].get("drawing", {}).get("label") == "Well"
+              and _meas["impOk"].get("drawing", {}).get("note") == "Hand pump."
+              and _meas["impOk"].get("drawing", {}).get("kind") == "marker",
+              f"got {_meas.get('impOk')}")
+        check_node("import rejects an unknown geometry kind",
+              isinstance(_meas.get("impBadKind"), dict)
+              and "error" in _meas["impBadKind"],
+              f"got {_meas.get('impBadKind')}")
+        check_node("an import error never echoes file content (no raw HTML in the message)",
+              isinstance(_meas.get("impXss"), dict)
+              and "error" in _meas["impXss"]
+              and "<img" not in _meas["impXss"]["error"],
+              f"got {_meas.get('impXss')}")
+        check_node("import rejects a line over the 500-point cap",
+              isinstance(_meas.get("impTooMany"), dict)
+              and "error" in _meas["impTooMany"],
+              f"got {_meas.get('impTooMany')}")
+        check("import checks the 1000-drawing cap up front (never half-imports)",
+              "MAX_DRAWINGS" in _map
+              and "would take the drawn items over" in _map,
+              "no client-side cap check on import")
+
+        # 51. Freehand draw tool (2026-11-28, item 24): drag a
+        # finger or stylus to sketch; it becomes a Line or an Area.
+        # Touch and mouse both work; a touch drag draws instead of
+        # panning; the path is simplified before saving (the store
+        # caps at 500 points).
+        check("freehand tool sits with Marker / Line / Area / Circle",
+              'data-tool="freehand"' in _map
+              and 'data-tool="marker"' in _map
+              and 'data-tool="circle"' in _map,
+              "no Freehand tool button")
+        check("freehand records a drag (mouse and touch), not a click",
+              "freehandPoints" in _map and "startFreehand" in _map
+              and "finishFreehand" in _map,
+              "no freehand drag handlers")
+        check("a touch drag draws instead of panning while freehand is active",
+              "touchstart" in _map and "touchmove" in _map
+              and "touchend" in _map and "freehand" in _map,
+              "no touch drag handling")
+        # The pure freehand helpers (between the markers) run under
+        # node: simplification and the line/area decision.
+        _f_start = _map.find("// -- freehand-helpers (item 24)")
+        _f_end = _map.find("// -- end freehand-helpers --", _f_start)
+        _fh_js = _map[_f_start:_f_end] if _f_start >= 0 and _f_end > _f_start else ""
+        _node_script2 = _hav_js + "\n" + _fh_js + "\n" + (
+            "var out = {};"
+            "var dense = [];"
+            "for (var i = 0; i <= 600; i++) {"
+            "  dense.push([42.20 + i * 0.00001, -71.00 + i * 0.00001 + Math.sin(i / 20) * 0.00002]);"
+            "}"
+            "var thin = simplifyPoints(dense, 5);"
+            "out.thinLen = thin.length;"
+            "out.thinFirst = thin[0];"
+            "out.thinLast = thin[thin.length - 1];"
+            "out.closedKind = freehandKind([[42.20, -71.00], [42.21, -71.00], [42.21, -70.99], [42.2001, -71.0001]]);"
+            "out.openKind = freehandKind([[42.20, -71.00], [42.21, -71.00], [42.22, -71.01]]);"
+            "console.log(JSON.stringify(out));")
+        _fh = run_node(_node_script2) or {}
+        check_node("freehand path is simplified to at most 500 points",
+              0 < _fh.get("thinLen", 9999) <= 500,
+              f"got {_fh.get('thinLen')}")
+        _tl = _fh.get("thinLast") or []
+        check_node("simplification keeps the first and last points",
+              _fh.get("thinFirst") == [42.20, -71.00]
+              and len(_tl) == 2
+              and abs(_tl[0] - 42.206) < 0.001
+              and abs(_tl[1] - (-70.994)) < 0.001,
+              f"got {_fh.get('thinFirst')} / {_fh.get('thinLast')}")
+        check_node("a closed stroke becomes an Area, an open one a Line",
+              _fh.get("closedKind") == "polygon"
+              and _fh.get("openKind") == "line",
+              f"got {_fh.get('closedKind')} / {_fh.get('openKind')}")
+        check("freehand item gets a Line/Area choice in the form",
+              'id="draw-kind"' in _map,
+              "no Line/Area override in the form")
+
+        # 52. Header thinning + compact-on-scroll (2026-11-28,
+        # item 25): the Command Center header is thinner, and it
+        # compacts a little when scrolled down, expanding again at
+        # the top. Palette, font and every other UI are unchanged.
+        _ui = _htext
+        check("the header is sticky",
+              ".site-header" in _ui
+              and "position: sticky" in _ui,
+              "header is not sticky")
+        check("a compact mode exists, driven by scroll",
+              "site-header.compact" in _ui
+              and "scrollY" in _ui,
+              "no compact-on-scroll behaviour")
+        check("the compact header is noticeably slimmer than the full one",
+              ".site-header.compact .app-bar" in _ui
+              and "min-height: 44px" in _ui,
+              "compact header is not slimmer")
+        check("the brand mark shrinks in compact mode",
+              ".site-header.compact .mark" in _ui,
+              "brand mark does not shrink")
+        check("nav and search are still present in compact mode",
+              ".site-header.compact .views a" in _ui
+              and ".site-header.compact #q" in _ui,
+              "nav or search missing from compact mode")
+        check("the compact mode does not hide the nav dropdowns",
+              ".site-header.compact .nav-toggle" in _ui,
+              "nav dropdowns affected by compact mode")
+        # 53. Radio tab on the top nav (2026-11-28, item 26): a
+        # Radio tab alongside the other tabs, opening the existing
+        # Radio modal (no duplicated content). Frequencies and
+        # repeaters are shareable, so the tab is visible to shared
+        # clients; SDR++ tuning stays localhost-only.
+        check("a Radio tab sits in the top nav",
+              'id="radio-view-link"' in _ui
+              and ">Radio<" in _ui,
+              "no Radio tab in the top nav")
+        check("the Radio menu opens the existing Radio modal",
+              'id="radio-view-link"' in _ui
+              and '<a href="/?radio=1" data-radio-group="">All frequencies</a>' in _ui,
+              "Radio menu does not open the modal")
+        check("the Radio dropdown offers NOAA, Ham, GMRS and Repeaters",
+              'data-radio-group="noaa"' in _ui
+              and 'data-radio-group="ham"' in _ui
+              and 'data-radio-group="gmrs"' in _ui
+              and "Repeaters on map" in _ui,
+              "Radio dropdown is incomplete")
+        check("the Repeaters item goes to the map repeaters panel",
+              "/map#repeaters" in _ui,
+              "no link to the map repeaters panel")
+        check("a group choice opens the modal filtered to that group",
+              'data-radio-group' in _ui
+              and "openRadio" in _ui,
+              "group choices do not filter the modal")
+        check("SDR++ tuning stays localhost-only for shared clients",
+              "localReceiverPage" in _ui
+              and "data-tune-frequency" in _ui,
+              "tuning is not gated to localhost")
+        check("tune buttons are disabled (not just refused on click) for shared clients",
+              "tuneDisabled" in _ui
+              and "disabled title=\"Tuning needs the hub on the laptop" in _ui,
+              "tune buttons are not disabled for shared clients")
+
+        # 54. Bug-hunt regressions (2026-11-29): what TDD +
+        # two-axis review missed in items 20-26. Each check
+        # below reproduces a real bug found by reading the new
+        # code (see the bug log).
+        # 54a. simplifyPoints backstop: a stroke that simplifies
+        # to exactly a multiple of 500 points (1000, 1500, ...)
+        # came back with 501 — over the store's 500-point cap,
+        # so the save 400s. The backstop must guarantee <= 500.
+        # 54b. Import validation must match the server: a
+        # 2-point LineString labelled as a polygon is a polygon
+        # with 2 points, which the server rejects; and a
+        # non-closed polygon ring must keep all its vertices
+        # (only a truly closed ring drops its last point).
+        # 54c. Draw-mode state: a touch drag must not start a
+        # freehand stroke while the form is open; Done/Enter
+        # must not re-open (and wipe) an open form; ending a
+        # shape edit must not re-enable drag-pan while draw
+        # mode is on; adding a vertex must not use the
+        # closing segment of a line; a drawn circle must be
+        # clamped to the 100 km cap; and the freehand
+        # Line/Area override must not make a 2-point polygon.
+        _m54_start = _map.find("// -- drawing-measurements (item 23)")
+        _m54_end = _map.find("// -- end drawing-measurements --", _m54_start)
+        _meas54_js = _map[_m54_start:_m54_end] if _m54_start >= 0 and _m54_end > _m54_start else ""
+        _f54_start = _map.find("// -- freehand-helpers (item 24)")
+        _f54_end = _map.find("// -- end freehand-helpers --", _f54_start)
+        _fh54_js = _map[_f54_start:_f54_end] if _f54_start >= 0 and _f54_end > _f54_start else ""
+        _node54_stubs = ("var DRAW_TYPES = {water:{},food:{},fuel:{},medical:{},shelter:{},hazard:{},rally:{},other:{}};"
+            "var _nid54 = 0; function newDrawId() { return 'import54-' + (++_nid54); }")
+        _node54 = _hav_js + "\n" + _node54_stubs + "\n" + _meas54_js + "\n" + _fh54_js + "\n" + (
+            "var out = {};"
+            "var zig = [];"
+            "for (var i = 0; i < 1000; i++) {"
+            "  zig.push([42.0 + (i % 2 ? 0.0001 : 0), -71.0 + i * 0.00008]);"
+            "}"
+            "out.zigLen = simplifyPoints(zig, 5).length;"
+            "out.impPoly2 = validateImportFeature({type: \"Feature\", properties: {label: \"X\", type: \"water\", kind: \"polygon\"}, geometry: {type: \"LineString\", coordinates: [[-71.0, 42.0], [-71.001, 42.001]]}});"
+            "out.impOpenRing = validateImportFeature({type: \"Feature\", properties: {label: \"Y\", type: \"food\"}, geometry: {type: \"Polygon\", coordinates: [[[-71.0, 42.0], [-71.001, 42.0], [-71.001, 42.001], [-71.0, 42.001]]]}});"
+            "console.log(JSON.stringify(out));")
+        _b54 = run_node(_node54) or {}
+        check_node("simplifyPoints never returns more than 500 points (1000-point zigzag)",
+              0 < _b54.get("zigLen", 9999) <= 500,
+              f"got {_b54.get('zigLen')}")
+        check_node("import rejects a 2-point LineString labelled as a polygon (server needs >= 3)",
+              isinstance(_b54.get("impPoly2"), dict)
+              and "error" in _b54["impPoly2"],
+              f"got {_b54.get('impPoly2')}")
+        check_node("import keeps every vertex of a non-closed polygon ring",
+              isinstance(_b54.get("impOpenRing"), dict)
+              and _b54["impOpenRing"].get("drawing", {}).get("geometry", {}).get("points") is not None
+              and len(_b54["impOpenRing"]["drawing"]["geometry"]["points"]) == 4,
+              f"got {_b54.get('impOpenRing')}")
+
+        def _fn54(name):
+            # Body of `function <name>(` in the served map page,
+            # up to the next top-level function, so a check can
+            # be scoped to one function instead of matching a
+            # string that also occurs elsewhere in the page.
+            _s = _map.find("function " + name + "(")
+            if _s < 0:
+                return ""
+            _rest = _map[_s + len("function " + name + "("):]
+            _n = _rest.find("\n  function ")
+            return _rest[:_n] if _n >= 0 else _rest
+
+        _ts54 = _map.find('map.on("touchstart"')
+        _ts54_end = _map.find('map.on(', _ts54 + 1)
+        _touchstart54 = _map[_ts54:_ts54_end] if _ts54 >= 0 and _ts54_end > _ts54 else ""
+        check("a touch drag does not start a freehand stroke while the form is open",
+              "drawForm.hidden" in _touchstart54,
+              "touchstart freehand has no drawForm.hidden guard (mousedown has one)")
+        check("Done/Enter does not re-open (and wipe) an already-open draw form",
+              "drawForm.hidden" in _fn54("finishDraw"),
+              "finishDraw has no guard for an open form")
+        check("ending a shape edit does not re-enable drag-pan while draw mode is on",
+              "if (!drawMode)" in _fn54("endShapeEdit"),
+              "endShapeEdit re-enables drag-pan unconditionally")
+        check("adding a vertex does not use the closing segment of a line",
+              "segCount" in _fn54("addShapeVertex"),
+              "addShapeVertex checks the closing segment for lines too")
+        check("a drawn circle is clamped to the 100 km cap (like the radius handle)",
+              "100000" in _fn54("handleDrawClick"),
+              "handleDrawClick does not clamp the circle radius")
+        check("saving a freehand Area with fewer than 3 points is refused with a plain error",
+              "An area needs at least three points" in _map,
+              "no polygon minimum-points guard in the save path")
+
+        # 55. ADS-B plane layer (2026-11-29): our own drone+plane
+        # tracker, plane half first. The RTL-SDR on 1090 MHz is
+        # decoded in pure Python (adsb.py: pyrtlsdr + pyModeS +
+        # numpy) and served at /api/aircraft, shareable like
+        # /api/repeaters. The dongle is plugged in but the Zadig
+        # driver is not installed, so the honest live state is
+        # no_device until the driver lands — never a crash and
+        # never an invented aircraft.
+        # 55a. Decoder: known Mode-S/ADS-B frames decode to the
+        # right fields. Vectors verified against pyModeS 3.7.0
+        # (the canonical mode-s.org pair: even newer gives
+        # 52.25720, 3.91937; odd newer gives 52.26578, 3.93891).
+        try:
+            import adsb as _adsb55
+        except ImportError:
+            _adsb55 = None
+        check("adsb module exists",
+              _adsb55 is not None, "adsb.py missing")
+        if _adsb55 is not None:
+            _ev55 = "8D40621D58C382D690C8AC2863A7"
+            _od55 = "8D40621D58C386435CC412692AD6"
+            _cs55 = "8D4840D6202CC371C32CE0576098"
+            _vel55 = "8D485020994409940838175B284F"
+            _bad55 = "8D40621D58C382D690C8AC2863A8"
+            _df11_55 = "5D4840D6B5A5E1"
+            _d55 = _adsb55.decode_message(_ev55)
+            check("ADS-B decoder reads the even CPR frame (ICAO, altitude, position fields)",
+                  _d55 is not None and _d55.get("icao") == "40621D"
+                  and _d55.get("altitude") == 38000
+                  and _d55.get("cpr_lat") == 93000 and _d55.get("cpr_lon") == 51372
+                  and _d55.get("cpr_format") == 0
+                  and _d55.get("crc_valid") is True,
+                  f"got {_d55}")
+            _d55o = _adsb55.decode_message(_od55)
+            check("ADS-B decoder reads the odd CPR frame",
+                  _d55o is not None and _d55o.get("icao") == "40621D"
+                  and _d55o.get("cpr_lat") == 74158 and _d55o.get("cpr_lon") == 50194
+                  and _d55o.get("cpr_format") == 1,
+                  f"got {_d55o}")
+            _cs55d = _adsb55.decode_message(_cs55)
+            check("ADS-B decoder reads a callsign frame (KLM1023)",
+                  _cs55d is not None and _cs55d.get("icao") == "4840D6"
+                  and _cs55d.get("callsign") == "KLM1023",
+                  f"got {_cs55d}")
+            _vel55d = _adsb55.decode_message(_vel55)
+            check("ADS-B decoder reads a velocity frame (159 kt, track 182.88, -832 fpm)",
+                  _vel55d is not None and _vel55d.get("icao") == "485020"
+                  and _vel55d.get("groundspeed") == 159
+                  and abs(_vel55d.get("track", 0) - 182.88) < 0.01
+                  and _vel55d.get("vertical_rate") == -832,
+                  f"got {_vel55d}")
+            check("ADS-B decoder rejects a frame with a bad CRC (never a phantom aircraft)",
+                  _adsb55.decode_message(_bad55) is None,
+                  f"got {_adsb55.decode_message(_bad55)}")
+            check("ADS-B decoder ignores a DF11 frame (not ADS-B)",
+                  _adsb55.decode_message(_df11_55) is None,
+                  f"got {_adsb55.decode_message(_df11_55)}")
+            # 55b. Tracker: in-memory, dedup by ICAO, 60 s
+            # staleness, 10 s CPR pair window, never an invented
+            # aircraft.
+            _tr55 = _adsb55.AircraftTracker()
+            check("ADS-B tracker starts empty (no invented aircraft)",
+                  _tr55.aircraft(now=1000.0) == [])
+            _tr55.update(_adsb55.decode_message(_ev55), 1000.0)
+            _tr55.update(_adsb55.decode_message(_od55), 1004.0)
+            _got55 = _tr55.aircraft(now=1004.0)
+            check("ADS-B tracker pairs CPR frames into one aircraft with a position",
+                  len(_got55) == 1 and _got55[0].get("icao") == "40621D"
+                  and _got55[0].get("lat") is not None
+                  and abs(_got55[0]["lat"] - 52.26578) < 1e-5
+                  and abs(_got55[0]["lon"] - 3.93891) < 1e-5,
+                  f"got {_got55}")
+            # The newer half of the pair defines the position:
+            # with the even frame newer, the same pair lands on
+            # the canonical mode-s.org value (52.25720, 3.91937).
+            _tr3_55 = _adsb55.AircraftTracker()
+            _tr3_55.update(_adsb55.decode_message(_od55), 1000.0)
+            _tr3_55.update(_adsb55.decode_message(_ev55), 1004.0)
+            _got55 = _tr3_55.aircraft(now=1004.0)
+            check("ADS-B tracker reports the canonical position when the even frame is newer",
+                  len(_got55) == 1 and _got55[0].get("lat") is not None
+                  and abs(_got55[0]["lat"] - 52.25720) < 1e-5
+                  and abs(_got55[0]["lon"] - 3.91937) < 1e-5,
+                  f"got {_got55}")
+            _tr55.update(_adsb55.decode_message(_cs55), 1005.0)
+            _tr55.update(_adsb55.decode_message(_vel55), 1006.0)
+            _got55 = _tr55.aircraft(now=1006.0)
+            _by55 = {a["icao"]: a for a in _got55}
+            check("ADS-B tracker lands callsign and velocity on their own aircraft",
+                  len(_got55) == 3
+                  and _by55.get("4840D6", {}).get("callsign") == "KLM1023"
+                  and _by55.get("485020", {}).get("speed_kt") == 159,
+                  f"got {_got55}")
+            _tr55.update(_adsb55.decode_message(_ev55), 1007.0)
+            _got55 = _tr55.aircraft(now=1007.0)
+            check("ADS-B tracker deduplicates a repeated frame by ICAO",
+                  len([a for a in _got55 if a["icao"] == "40621D"]) == 1,
+                  f"got {_got55}")
+            _got55 = _tr55.aircraft(now=1068.0)
+            check("ADS-B tracker drops an aircraft unheard for 60 s",
+                  all(a["icao"] != "40621D" for a in _got55),
+                  f"got {_got55}")
+            _tr2_55 = _adsb55.AircraftTracker(stale_after=60, pair_window=10)
+            _tr2_55.update(_adsb55.decode_message(_ev55), 2000.0)
+            _tr2_55.update(_adsb55.decode_message(_od55), 2015.0)
+            _got55 = _tr2_55.aircraft(now=2015.0)
+            check("ADS-B tracker gives no position for a CPR pair older than the 10 s window",
+                  _got55 and _got55[0].get("lat") is None,
+                  f"got {_got55}")
+            # 55c. Link with a fake SDR: synthetic IQ for the even
+            # + odd frames must surface as one aircraft with a
+            # position, and the missing-library / missing-device
+            # states must be honest.
+            import numpy as _np55
+            import time as _time55
+
+            def _bits55(hexmsg):
+                return [(int(c, 16) >> s) & 1
+                        for c in hexmsg for s in (3, 2, 1, 0)]
+
+            def _iq55(hexmsg, leading=0, trailing=0):
+                # Magnitude samples (2 MS/s) for one 112-bit
+                # Mode-S frame: preamble pulses at 0, 2, 7, 9,
+                # then 112 PPM bits, one bit per 2 samples.
+                _rng = _np55.random.default_rng(1)
+                _n = leading + 240 + trailing
+                _mag = _np55.full(_n, 0.05, dtype=float) + _rng.uniform(0, 0.02, _n)
+                for _i in (0, 2, 7, 9):
+                    _mag[leading + _i] = 1.0
+                for _j, _b in enumerate(_bits55(hexmsg)):
+                    _a = leading + 16 + 2 * _j
+                    if _b:
+                        _mag[_a] = 1.0
+                    else:
+                        _mag[_a + 1] = 1.0
+                return _mag.astype(_np55.complex128)
+
+            class _FakeSDR55:
+                def __init__(self, chunks):
+                    self._chunks = list(chunks)
+                    self.sample_rate = None
+                    self.center_freq = None
+                    self.gain = None
+                    self.closed = False
+                def read_samples(self, n):
+                    if self._chunks:
+                        return self._chunks.pop(0)
+                    _time55.sleep(0.05)
+                    return _np55.zeros(n, dtype=_np55.complex128)
+                def close(self):
+                    self.closed = True
+
+            _link55 = _adsb55.ADSBLink(
+                sdr_factory=lambda: _FakeSDR55([_iq55(_ev55), _iq55(_od55)]))
+            _snap55 = _link55.snapshot(wait=5.0)
+            try:
+                check("ADS-B link with a fake SDR reports connected",
+                      _snap55.get("state") == "connected"
+                      and _snap55.get("connected") is True,
+                      f"got {_snap55.get('state')} / {_snap55.get('reason')}")
+                _ac55 = []
+                for _ in range(50):
+                    _ac55 = _link55.snapshot(wait=0).get("aircraft", [])
+                    if _ac55:
+                        break
+                    _time55.sleep(0.1)
+                check("ADS-B link surfaces the fake SDR frames as one aircraft with a position",
+                      len(_ac55) == 1 and _ac55[0]["icao"] == "40621D"
+                      and _ac55[0].get("lat") is not None,
+                      f"got {_ac55}")
+            finally:
+                _link55.stop()
+
+            def _no_device55():
+                raise RuntimeError("No devices found.")
+
+            _link55 = _adsb55.ADSBLink(sdr_factory=_no_device55)
+            _snap55 = _link55.snapshot(wait=5.0)
+            try:
+                check("ADS-B link reports no_device with a reason when the device is missing",
+                      _snap55.get("state") == "no_device"
+                      and not _snap55.get("connected")
+                      and _snap55.get("reason")
+                      and _snap55.get("aircraft") == [],
+                      f"got {_snap55}")
+            finally:
+                _link55.stop()
+            _link55 = _adsb55.ADSBLink(sdr_factory=None, _force_no_library=True)
+            _snap55 = _link55.snapshot(wait=5.0)
+            try:
+                check("ADS-B link reports no_library when the libraries are missing",
+                      _snap55.get("state") == "no_library"
+                      and not _snap55.get("connected"),
+                      f"got {_snap55}")
+            finally:
+                _link55.stop()
+            # numpy alone missing must also report no_library (not
+            # "connected" with nothing decoded, then a misleading
+            # no_signal after 60 s).
+            _saved_np55 = _adsb55._HAVE_NUMPY
+            try:
+                _adsb55._HAVE_NUMPY = False
+                _link55 = _adsb55.ADSBLink(sdr_factory=_no_device55)
+                _snap55 = _link55.snapshot(wait=5.0)
+                check("ADS-B link reports no_library when numpy alone is missing",
+                      _snap55.get("state") == "no_library"
+                      and not _snap55.get("connected")
+                      and "numpy" in (_snap55.get("reason") or ""),
+                      f"got {_snap55}")
+                _link55.stop()
+            finally:
+                _adsb55._HAVE_NUMPY = _saved_np55
+            _link55 = _adsb55.ADSBLink(sdr_factory=_no_device55)
+            _t0_55 = _time55.time()
+            _snap55 = _link55.snapshot(wait=0)
+            _dt55 = _time55.time() - _t0_55
+            check("ADS-B snapshot() answers without blocking",
+                  _dt55 < 2.0 and isinstance(_snap55, dict),
+                  f"took {_dt55:.2f}s")
+            _link55.stop()
+            # 55d. API: GET /api/aircraft, shareable like
+            # /api/repeaters (public broadcast data), never
+            # blocking. The test hub has no RTL-SDR, so the
+            # honest state here is no_library (this VM) or
+            # no_device (a machine with pyrtlsdr but no dongle
+            # driver) — never "starting" and never "connected".
+            def _air_get():
+                try:
+                    _code, _body = get(base, "/api/aircraft")
+                except urllib.error.HTTPError as exc:
+                    return exc.code, {"aircraft": None}
+                try:
+                    return _code, json.loads(_body)
+                except ValueError:
+                    return _code, {"aircraft": None}
+
+            _t0_55 = _time55.time()
+            _code55, _air55 = _air_get()
+            _dt55 = _time55.time() - _t0_55
+            check("aircraft API returns the receiver state with an empty list (no device here)",
+                  _code55 == 200 and _air55.get("connected") is False
+                  and _air55.get("state") in ("no_library", "no_device",
+                                              "no_signal", "disconnected")
+                  and isinstance(_air55.get("reason"), str) and _air55.get("reason")
+                  and _air55.get("aircraft") == []
+                  and "updated_at" in _air55,
+                  f"got {_code55} {_air55}")
+            check("aircraft API never blocks (returns the last snapshot immediately)",
+                  _dt55 < 5.0, f"took {_dt55:.2f}s")
+            _code55, _body55 = _shared_req("GET", "/api/aircraft")
+            try:
+                _shared55 = json.loads(_body55)
+            except ValueError:
+                _shared55 = {"aircraft": None}
+            check("aircraft API is shareable: a hotspot client GET is answered, not refused",
+                  _code55 == 200 and _shared55.get("aircraft") == []
+                  and _shared55.get("connected") is False,
+                  f"got {_code55} {_shared55}")
+            _hub_branch55 = open(os.path.join(BASE_DIR, "hub.py"),
+                                 encoding="utf-8").read().split(
+                '"/api/aircraft"')[1].split("elif parsed.path")[0]
+            check("aircraft API branch has no localhost gate",
+                  "localhost-only" not in _hub_branch55
+                  and "_local_host" not in _hub_branch55,
+                  "localhost gate present on a shareable endpoint")
+            # A stubbed link proves the endpoint passes live
+            # aircraft through unchanged (shape, not the radio).
+            _real_link55 = getattr(hub, "adsb_link", None)
+
+            class _StubADSBLink:
+                def snapshot(self, wait=None):
+                    return {"connected": True, "state": "connected",
+                            "reason": "Receiving ADS-B on 1090 MHz.",
+                            "aircraft": [{"icao": "40621D",
+                                          "callsign": "",
+                                          "lat": 52.25720, "lon": 3.91937,
+                                          "altitude_ft": 38000, "speed_kt": None,
+                                          "heading_deg": None,
+                                          "vertical_rate_fpm": None,
+                                          "last_seen": 1764450000.0,
+                                          "age_s": 2.0}],
+                            "updated_at": "2026-11-29T12:00:00Z"}
+
+            try:
+                hub.adsb_link = _StubADSBLink()
+                _code55, _air55 = _air_get()
+                check("aircraft API passes a live aircraft through with its position",
+                      _code55 == 200 and _air55.get("connected") is True
+                      and len(_air55.get("aircraft", [])) == 1
+                      and _air55["aircraft"][0].get("icao") == "40621D"
+                      and _air55["aircraft"][0].get("lat") == 52.25720
+                      and _air55["aircraft"][0].get("altitude_ft") == 38000,
+                      f"got {_code55} {_air55}")
+                _code55, _body55 = _shared_req("GET", "/api/aircraft")
+                try:
+                    _shared55 = json.loads(_body55)
+                except ValueError:
+                    _shared55 = {"aircraft": None}
+                check("aircraft API passes a live aircraft through to a shared client too",
+                      _code55 == 200 and len(_shared55.get("aircraft", [])) == 1
+                      and _shared55["aircraft"][0].get("icao") == "40621D",
+                      f"got {_code55} {_shared55}")
+            finally:
+                hub.adsb_link = _real_link55
+            # When adsb.py itself fails to import the link is None:
+            # the endpoint must still report no_library (one of the
+            # six documented states), never a seventh "unavailable"
+            # state — the deploy verify step rejects anything
+            # outside no_library / no_device / no_signal /
+            # disconnected.
+            try:
+                hub.adsb_link = None
+                _code55, _air55 = _air_get()
+                check("aircraft API reports no_library (not unavailable) when the module did not load",
+                      _code55 == 200 and _air55.get("connected") is False
+                      and _air55.get("state") == "no_library"
+                      and "unavailable" not in (_air55.get("state") or "")
+                      and _air55.get("aircraft") == [],
+                      f"got {_code55} {_air55}")
+            finally:
+                hub.adsb_link = _real_link55
+        # 55e. Map page: the Aircraft tab and panel, the layer,
+        # the 5 s poll, and the honest empty states. Aircraft
+        # never print (like drawings and repeaters).
+        check("map page has the Aircraft tab, panel, status, list and toggle",
+              'data-panel="aircraft"' in _map
+              and 'id="aircraft"' in _map
+              and 'id="aircraft-status"' in _map
+              and 'id="aircraft-list"' in _map
+              and 'id="aircraft-toggle"' in _map,
+              "Aircraft tab or panel missing from /map")
+        check("map page adds the aircraft layer (triangle marker, rotated to the heading)",
+              "aircraft-src" in _map and "aircraft-points" in _map
+              and "aircraft-plane" in _map
+              and '"icon-rotate"' in _map
+              and "heading" in _map,
+              "aircraft layer or heading rotation missing")
+        check("map page polls /api/aircraft every 5 s and updates the markers in place",
+              "fetch(\"/api/aircraft\"" in _map
+              and "setTimeout(loadAircraft, 5000)" in _map
+              and "setData" in _map,
+              "aircraft poll or in-place update missing")
+        check("map page shows an honest empty state when the receiver is down",
+              "No aircraft heard yet" in _map
+              and "Could not load aircraft from the hub." in _map
+              and "Receiving ADS-B on 1090 MHz" in _map,
+              "aircraft empty / down states missing")
+        check("map page shows the aircraft detail card (callsign, ICAO, altitude, speed, heading)",
+              "aircraftCardHtml" in _map
+              and "Altitude" in _map and "Heading" in _map,
+              "aircraft detail card missing")
+        _hide55 = _map.find('["pins", "directions-panel", "drawings"]')
+        check("aircraft tab stays visible for shared clients (not in the hidden household list)",
+              _hide55 >= 0
+              and "aircraft" not in _map[_hide55:_hide55 + 400],
+              "aircraft is hidden from shared clients or the hide list changed")
+        check("aircraft never prints (like drawings and repeaters)",
+              "#drawings, #repeaters, #aircraft" in _map,
+              "aircraft missing from the print rules")
+        # 56. Remote ID drone layer (2026-11-29): the drone half of
+        # our own tracker. Bluetooth Low Energy advertisements
+        # (ASTM F3411) are decoded in pure Python (remoteid.py:
+        # bleak) and served at /api/drones, shareable like
+        # /api/aircraft. This VM has no bleak and no Bluetooth, so
+        # the honest live state is no_library until bleak is
+        # installed — never a crash and never an invented drone.
+        # 56a. Decoder: known Remote ID frames decode to the right
+        # fields. Vectors from the OpenDroneID test suite
+        # (test_inout.c): the round-trip values those inputs
+        # produce under the ASTM F3411 wire format (direction,
+        # speed and altitude are quantised, so 215.7 deg decodes
+        # back as 215, 5.4 m/s as 5.25, 5.25 m/s vertical as 5.0,
+        # 176.9 m ceiling as 176.5, 360.52 s as 360.5 s).
+        try:
+            import remoteid as _rid56
+        except ImportError:
+            _rid56 = None
+        check("remoteid module exists",
+              _rid56 is not None, "remoteid.py missing")
+        if _rid56 is not None:
+            import struct as _st56
+
+            def _enc_basic56(id_type, ua_type, uas_id):
+                _o = bytearray(25)
+                _o[0] = 0x02
+                _o[1] = ((id_type & 0xF) << 4) | (ua_type & 0xF)
+                _r = uas_id.encode("ascii")[:20]
+                _o[2:2 + len(_r)] = _r
+                return bytes(_o)
+
+            def _enc_loc56(status, direction, speed_h, speed_v, lat, lon,
+                           alt_baro, alt_geo, height_type, height,
+                           horiz_acc, vert_acc, speed_acc, baro_acc,
+                           timestamp, ts_acc):
+                _o = bytearray(25)
+                _o[0] = 0x12
+                _db, _ew = ((int(direction - 180), 1) if direction >= 180
+                            else (int(direction), 0))
+                if speed_h is None or speed_h >= 254.25:
+                    _sb, _mult = 0xFF, 0
+                elif speed_h > 63.75:
+                    _sb, _mult = int(speed_h / 0.75), 1
+                else:
+                    _sb, _mult = int(speed_h / 0.25), 0
+                _o[1] = ((status & 0xF) << 4) | ((height_type & 0x1) << 2) \
+                    | ((_ew & 0x1) << 1) | (_mult & 0x1)
+                _o[2] = _db
+                _o[3] = _sb
+                _o[4] = (126 if speed_v is None
+                         else max(-128, min(127, int(speed_v / 0.5)))) & 0xFF
+                _st56.pack_into("<i", _o, 5, int(lat * 1e7))
+                _st56.pack_into("<i", _o, 9, int(lon * 1e7))
+                _st56.pack_into("<H", _o, 13, 0 if alt_baro is None else int((alt_baro + 1000) / 0.5))
+                _st56.pack_into("<H", _o, 15, 0 if alt_geo is None else int((alt_geo + 1000) / 0.5))
+                _st56.pack_into("<H", _o, 17, 0 if height is None else int((height + 1000) / 0.5))
+                _o[19] = ((vert_acc & 0xF) << 4) | (horiz_acc & 0xF)
+                _o[20] = ((baro_acc & 0xF) << 4) | (speed_acc & 0xF)
+                _st56.pack_into("<H", _o, 21, 0xFFFF if timestamp is None else int(timestamp / 0.1))
+                _o[23] = ts_acc & 0xF
+                return bytes(_o)
+
+            def _enc_sys56(op_loc_type, class_type, op_lat, op_lon,
+                           area_count, area_radius, area_ceiling,
+                           area_floor, category_eu, class_eu, op_alt_geo,
+                           timestamp):
+                _o = bytearray(25)
+                _o[0] = 0x42
+                _o[1] = ((class_type & 0x7) << 2) | (op_loc_type & 0x3)
+                _st56.pack_into("<i", _o, 2, int(op_lat * 1e7))
+                _st56.pack_into("<i", _o, 6, int(op_lon * 1e7))
+                _st56.pack_into("<H", _o, 10, area_count)
+                _o[12] = area_radius & 0xFF
+                _st56.pack_into("<H", _o, 13, 0 if area_ceiling is None else int((area_ceiling + 1000) / 0.5))
+                _st56.pack_into("<H", _o, 15, 0 if area_floor is None else int((area_floor + 1000) / 0.5))
+                _o[17] = ((category_eu & 0xF) << 4) | (class_eu & 0xF)
+                _st56.pack_into("<H", _o, 18, 0 if op_alt_geo is None else int((op_alt_geo + 1000) / 0.5))
+                _st56.pack_into("<I", _o, 20, timestamp)
+                return bytes(_o)
+
+            def _enc_op56(op_id_type, operator_id):
+                _o = bytearray(25)
+                _o[0] = 0x52
+                _o[1] = op_id_type & 0xFF
+                _r = operator_id.encode("ascii")[:20]
+                _o[2:2 + len(_r)] = _r
+                return bytes(_o)
+
+            def _enc_self56(desc_type, desc):
+                _o = bytearray(25)
+                _o[0] = 0x32
+                _o[1] = desc_type & 0xFF
+                _r = desc.encode("ascii")[:23]
+                _o[2:2 + len(_r)] = _r
+                return bytes(_o)
+
+            def _enc_auth56(auth_type, data_page, last_page, length,
+                            timestamp, data):
+                _o = bytearray(25)
+                _o[0] = 0x22
+                _o[1] = ((data_page & 0xF) << 4) | (auth_type & 0xF)
+                _o[2] = last_page & 0xFF
+                _o[3] = length & 0xFF
+                _st56.pack_into("<I", _o, 4, timestamp)
+                _r = data[:17]
+                _o[8:8 + len(_r)] = _r
+                return bytes(_o)
+
+            def _enc_pack56(messages):
+                _o = bytearray(228)
+                _o[0] = 0xF2
+                _o[1] = 25
+                _o[2] = len(messages) & 0xFF
+                for _i, _m in enumerate(messages):
+                    _o[3 + _i * 25:3 + (_i + 1) * 25] = _m
+                return bytes(_o)
+
+            _basic56 = _enc_basic56(2, 2, "12345678901234567890")
+            _loc56 = _enc_loc56(2, 215.7, 5.4, 5.25, 45.539309, -122.966389,
+                                100, 110, 1, 80, 1, 1, 2, 2, 360.52, 2)
+            _auth0_56 = _enc_auth56(0, 0, 1, 40, 28000000, b"12345678901234567")
+            _auth1_56 = _enc_auth56(0, 1, 1, 40, 28000000, b"12345678901234567890123")
+            _self56 = _enc_self56(0, "DronesRUS: Real Estate")
+            _sys56 = _enc_sys56(0, 1, 45.539319, -122.966379, 35, 75,
+                                176.9, 41.7, 2, 4, 20.5, 28000000)
+            _op56 = _enc_op56(0, "98765432100123456789")
+            _pack56 = _enc_pack56([_basic56, _loc56, _auth0_56, _auth1_56,
+                                   _self56, _sys56, _op56])
+            check("Remote ID decoder reads the Basic ID (serial 12345678901234567890)",
+                  _rid56.decode_message(_basic56) is not None
+                  and _rid56.decode_message(_basic56).get("uas_id") == "12345678901234567890"
+                  and _rid56.decode_message(_basic56).get("id_type") == 2
+                  and _rid56.decode_message(_basic56).get("ua_type") == 2,
+                  f"got {_rid56.decode_message(_basic56)}")
+            _d56 = _rid56.decode_message(_loc56)
+            check("Remote ID decoder reads the Location (position, altitudes, motion)",
+                  _d56 is not None
+                  and abs(_d56.get("latitude", 0) - 45.539309) < 1e-6
+                  and abs(_d56.get("longitude", 0) - (-122.966389)) < 1e-6
+                  and _d56.get("altitude_baro") == 100
+                  and _d56.get("altitude_geo") == 110
+                  and _d56.get("height") == 80
+                  and _d56.get("direction") == 215
+                  and abs(_d56.get("speed_horizontal", 0) - 5.25) < 1e-9
+                  and _d56.get("speed_vertical") == 5.0
+                  and _d56.get("status") == 2
+                  and _d56.get("status_name") == "airborne"
+                  and _d56.get("timestamp") == 360.5,
+                  f"got {_d56}")
+            _d56 = _rid56.decode_message(_sys56)
+            check("Remote ID decoder reads the System (operator position, area, altitudes)",
+                  _d56 is not None
+                  and abs(_d56.get("operator_latitude", 0) - 45.539319) < 1e-6
+                  and abs(_d56.get("operator_longitude", 0) - (-122.966379)) < 1e-6
+                  and _d56.get("area_count") == 35
+                  and _d56.get("area_radius") == 75
+                  and _d56.get("area_ceiling") == 176.5
+                  and _d56.get("area_floor") == 41.5
+                  and _d56.get("operator_altitude_geo") == 20.5
+                  and _d56.get("timestamp") == 28000000,
+                  f"got {_d56}")
+            _d56 = _rid56.decode_message(_op56)
+            check("Remote ID decoder reads the Operator ID (98765432100123456789)",
+                  _d56 is not None
+                  and _d56.get("operator_id") == "98765432100123456789",
+                  f"got {_d56}")
+            _d56 = _rid56.decode_message(_pack56)
+            check("Remote ID decoder reads the Message Pack (7 children, types 0,1,2,2,3,4,5)",
+                  _d56 is not None and _d56.get("msg_pack_size") == 7
+                  and len(_d56.get("messages", [])) == 7
+                  and [m.get("type") for m in _d56["messages"]] == [0, 1, 2, 2, 3, 4, 5],
+                  f"got {_d56}")
+            check("Remote ID decoder rejects a short frame, a long frame, and an unknown type",
+                  _rid56.decode_message(_basic56[:24]) is None
+                  and _rid56.decode_message(_basic56 + b"\x00") is None
+                  and _rid56.decode_message(bytes([0x62]) + _basic56[1:]) is None,
+                  "bad frame accepted")
+            _loc_bad56 = _enc_loc56(1, 90, 2.0, 0.0, 0.0, 0.0, None, None,
+                                    0, None, 0, 0, 0, 0, None, 0)
+            _d56 = _rid56.decode_message(_loc_bad56)
+            check("Remote ID decoder reports an unknown position and altitude as None (not 0,0 / -1000)",
+                  _d56 is not None and _d56.get("latitude") is None
+                  and _d56.get("longitude") is None
+                  and _d56.get("altitude_baro") is None
+                  and _d56.get("altitude_geo") is None,
+                  f"got {_d56}")
+            _ble56 = {"0000fffa-0000-1000-8000-00805f9a34fb":
+                      b"\x0d\x01" + _basic56}
+            _msgs56 = _rid56.decode_ble_advertisement(_ble56)
+            check("Remote ID BLE framing decodes the OpenDroneID service data (0x0D + counter)",
+                  len(_msgs56) == 1
+                  and _msgs56[0].get("uas_id") == "12345678901234567890",
+                  f"got {_msgs56}")
+            _msgs56 = _rid56.decode_ble_advertisement(
+                {"0000fffa-0000-1000-8000-00805f9a34fb": b"\x0d\x02" + _pack56})
+            check("Remote ID BLE framing decodes a Message Pack to its 7 children",
+                  len(_msgs56) == 7
+                  and _msgs56[0].get("uas_id") == "12345678901234567890",
+                  f"got {_msgs56}")
+            check("Remote ID BLE framing ignores service data on another UUID",
+                  _rid56.decode_ble_advertisement(
+                      {"0000180f-0000-1000-8000-00805f9a34fb": b"\x0d\x01" + _basic56}) == []
+                  and _rid56.decode_ble_advertisement({}) == [],
+                  "non-Remote ID service data decoded")
+            # 56b. Tracker: in-memory, dedup by BLE address, 60 s
+            # staleness, never an invented drone.
+            _addr56 = "AA:BB:CC:DD:EE:01"
+            _tr56 = _rid56.DroneTracker()
+            check("Remote ID tracker starts empty (no invented drones)",
+                  _tr56.drones(now=1000.0) == [])
+            _tr56.update(_rid56.decode_message(_loc56), _addr56, 1000.0)
+            _got56 = _tr56.drones(now=1000.0)
+            check("Remote ID tracker holds a drone from a Location alone (address key, no serial yet)",
+                  len(_got56) == 1 and _got56[0].get("id") == _addr56
+                  and _got56[0].get("uas_id") is None
+                  and abs(_got56[0].get("lat", 0) - 45.539309) < 1e-6
+                  and _got56[0].get("altitude_m") == 110,
+                  f"got {_got56}")
+            _tr56.update(_rid56.decode_message(_basic56), _addr56, 1001.0)
+            _tr56.update(_rid56.decode_message(_sys56), _addr56, 1002.0)
+            _tr56.update(_rid56.decode_message(_op56), _addr56, 1003.0)
+            _got56 = _tr56.drones(now=1003.0)
+            check("Remote ID tracker lands the serial, operator position and operator ID on one drone",
+                  len(_got56) == 1
+                  and _got56[0].get("uas_id") == "12345678901234567890"
+                  and abs(_got56[0].get("operator_lat", 0) - 45.539319) < 1e-6
+                  and _got56[0].get("operator_id") == "98765432100123456789",
+                  f"got {_got56}")
+            _tr56.update(_rid56.decode_message(_loc56), _addr56, 1004.0)
+            _got56 = _tr56.drones(now=1004.0)
+            check("Remote ID tracker deduplicates a repeated Location by address",
+                  len(_got56) == 1 and _got56[0].get("last_seen") == 1004.0,
+                  f"got {_got56}")
+            _got56 = _tr56.drones(now=1065.0)
+            check("Remote ID tracker drops a drone unheard for 60 s",
+                  _got56 == [], f"got {_got56}")
+            # 56c. Link with a fake BLE scanner: the framed
+            # advertisements must surface as one drone with a
+            # serial and a position, and the missing-library /
+            # missing-adapter states must be honest.
+            import time as _time56
+
+            class _FakeDevice56:
+                def __init__(self, address):
+                    self.address = address
+
+            class _FakeAdv56:
+                def __init__(self, service_data):
+                    self.service_data = service_data
+                    self.rssi = -60
+
+            class _FakeScanner56:
+                def __init__(self, callback):
+                    self._cb = callback
+
+                async def start(self):
+                    _sd = {"0000fffa-0000-1000-8000-00805f9a34fb":
+                           b"\x0d\x01" + _basic56}
+                    self._cb(_FakeDevice56(_addr56), _FakeAdv56(_sd))
+                    _sd = {"0000fffa-0000-1000-8000-00805f9a34fb":
+                           b"\x0d\x02" + _loc56}
+                    self._cb(_FakeDevice56(_addr56), _FakeAdv56(_sd))
+                    _sd = {"0000fffa-0000-1000-8000-00805f9a34fb":
+                           b"\x0d\x03" + _sys56}
+                    self._cb(_FakeDevice56(_addr56), _FakeAdv56(_sd))
+
+                async def stop(self):
+                    return None
+
+            _link56 = _rid56.RemoteIDLink(scanner_factory=_FakeScanner56)
+            _snap56 = _link56.snapshot(wait=5.0)
+            try:
+                check("Remote ID link with a fake scanner reports connected",
+                      _snap56.get("state") == "connected"
+                      and _snap56.get("connected") is True,
+                      f"got {_snap56.get('state')} / {_snap56.get('reason')}")
+                _dr56 = []
+                for _ in range(50):
+                    _dr56 = _link56.snapshot(wait=0).get("drones", [])
+                    if _dr56:
+                        break
+                    _time56.sleep(0.1)
+                check("Remote ID link surfaces the fake scanner frames as one drone with a serial and a position",
+                      len(_dr56) == 1 and _dr56[0].get("id") == _addr56
+                      and _dr56[0].get("uas_id") == "12345678901234567890"
+                      and _dr56[0].get("lat") is not None,
+                      f"got {_dr56}")
+            finally:
+                _link56.stop()
+
+            def _no_adapter56(callback):
+                class _DeadScanner56:
+                    async def start(self):
+                        raise RuntimeError("No Bluetooth adapter found.")
+
+                    async def stop(self):
+                        return None
+                return _DeadScanner56()
+
+            _link56 = _rid56.RemoteIDLink(scanner_factory=_no_adapter56)
+            _snap56 = _link56.snapshot(wait=5.0)
+            try:
+                check("Remote ID link reports no_device with a reason when Bluetooth is off / no adapter",
+                      _snap56.get("state") == "no_device"
+                      and not _snap56.get("connected")
+                      and _snap56.get("reason")
+                      and _snap56.get("drones") == [],
+                      f"got {_snap56}")
+            finally:
+                _link56.stop()
+            _link56 = _rid56.RemoteIDLink(scanner_factory=None, _force_no_library=True)
+            _snap56 = _link56.snapshot(wait=5.0)
+            try:
+                check("Remote ID link reports no_library when bleak is missing",
+                      _snap56.get("state") == "no_library"
+                      and not _snap56.get("connected"),
+                      f"got {_snap56}")
+            finally:
+                _link56.stop()
+            _link56 = _rid56.RemoteIDLink(scanner_factory=_no_adapter56)
+            _t0_56 = _time56.time()
+            _snap56 = _link56.snapshot(wait=0)
+            _dt56 = _time56.time() - _t0_56
+            check("Remote ID snapshot() answers without blocking",
+                  _dt56 < 2.0 and isinstance(_snap56, dict),
+                  f"took {_dt56:.2f}s")
+            _link56.stop()
+            # 56d. API: GET /api/drones, shareable like
+            # /api/aircraft (public broadcast data), never
+            # blocking. The test hub has no bleak, so the honest
+            # state here is no_library (this VM) or no_device (a
+            # machine with bleak but no adapter / Bluetooth off) —
+            # never "starting" and never "connected".
+            def _dr_get():
+                try:
+                    _code, _body = get(base, "/api/drones")
+                except urllib.error.HTTPError as exc:
+                    return exc.code, {"drones": None}
+                try:
+                    return _code, json.loads(_body)
+                except ValueError:
+                    return _code, {"drones": None}
+
+            _t0_56 = _time56.time()
+            _code56, _dr56 = _dr_get()
+            _dt56 = _time56.time() - _t0_56
+            check("drones API returns the receiver state with an empty list (no adapter here)",
+                  _code56 == 200 and _dr56.get("connected") is False
+                  and _dr56.get("state") in ("no_library", "no_device",
+                                              "no_signal", "disconnected")
+                  and isinstance(_dr56.get("reason"), str) and _dr56.get("reason")
+                  and _dr56.get("drones") == []
+                  and "updated_at" in _dr56,
+                  f"got {_code56} {_dr56}")
+            check("drones API never blocks (returns the last snapshot immediately)",
+                  _dt56 < 5.0, f"took {_dt56:.2f}s")
+            _code56, _body56 = _shared_req("GET", "/api/drones")
+            try:
+                _shared56 = json.loads(_body56)
+            except ValueError:
+                _shared56 = {"drones": None}
+            check("drones API is shareable: a hotspot client GET is answered, not refused",
+                  _code56 == 200 and _shared56.get("drones") == []
+                  and _shared56.get("connected") is False,
+                  f"got {_code56} {_shared56}")
+            _hub_branch56 = open(os.path.join(BASE_DIR, "hub.py"),
+                                 encoding="utf-8").read().split(
+                '"/api/drones"')[1].split("elif parsed.path")[0]
+            check("drones API branch has no localhost gate",
+                  "localhost-only" not in _hub_branch56
+                  and "_local_host" not in _hub_branch56,
+                  "localhost gate present on a shareable endpoint")
+            # A stubbed link proves the endpoint passes live
+            # drones through unchanged (shape, not the radio).
+            _real_link56 = getattr(hub, "remoteid_link", None)
+
+            class _StubRemoteIDLink:
+                def snapshot(self, wait=None):
+                    return {"connected": True, "state": "connected",
+                            "reason": "Receiving Remote ID over Bluetooth.",
+                            "drones": [{"id": "AA:BB:CC:DD:EE:01",
+                                        "uas_id": "12345678901234567890",
+                                        "lat": 45.53931, "lon": -122.96639,
+                                        "altitude_m": 110, "speed_ms": 5.25,
+                                        "heading_deg": 215,
+                                        "vertical_speed_ms": 5.0,
+                                        "operator_lat": 45.53932,
+                                        "operator_lon": -122.96638,
+                                        "operator_id": "98765432100123456789",
+                                        "last_seen": 1764450000.0,
+                                        "age_s": 2.0}],
+                            "updated_at": "2026-11-29T12:00:00Z"}
+
+            try:
+                hub.remoteid_link = _StubRemoteIDLink()
+                _code56, _dr56 = _dr_get()
+                check("drones API passes a live drone through with its position",
+                      _code56 == 200 and _dr56.get("connected") is True
+                      and len(_dr56.get("drones", [])) == 1
+                      and _dr56["drones"][0].get("uas_id") == "12345678901234567890"
+                      and _dr56["drones"][0].get("lat") == 45.53931
+                      and _dr56["drones"][0].get("altitude_m") == 110,
+                      f"got {_code56} {_dr56}")
+                _code56, _body56 = _shared_req("GET", "/api/drones")
+                try:
+                    _shared56 = json.loads(_body56)
+                except ValueError:
+                    _shared56 = {"drones": None}
+                check("drones API passes a live drone through to a shared client too",
+                      _code56 == 200 and len(_shared56.get("drones", [])) == 1
+                      and _shared56["drones"][0].get("uas_id") == "12345678901234567890",
+                      f"got {_code56} {_shared56}")
+            finally:
+                hub.remoteid_link = _real_link56
+            # When remoteid.py itself fails to import the link is
+            # None: the endpoint must still report no_library (one
+            # of the six documented states), never a seventh
+            # "unavailable" state.
+            try:
+                hub.remoteid_link = None
+                _code56, _dr56 = _dr_get()
+                check("drones API reports no_library (not unavailable) when the module did not load",
+                      _code56 == 200 and _dr56.get("connected") is False
+                      and _dr56.get("state") == "no_library"
+                      and "unavailable" not in (_dr56.get("state") or "")
+                      and _dr56.get("drones") == [],
+                      f"got {_code56} {_dr56}")
+            finally:
+                hub.remoteid_link = _real_link56
+        # 56e. Map page: the Drones tab and panel, the layer, the
+        # 5 s poll, and the honest empty states. Drones never
+        # print (like drawings, repeaters and aircraft).
+        check("map page has the Drones tab, panel, status, list and toggle",
+              'data-panel="drones"' in _map
+              and 'id="drones"' in _map
+              and 'id="drones-status"' in _map
+              and 'id="drones-list"' in _map
+              and 'id="drones-toggle"' in _map,
+              "Drones tab or panel missing from /map")
+        check("map page adds the drones layer (diamond marker, distinct from the aircraft triangles)",
+              "drones-src" in _map and "drones-points" in _map
+              and "drone-diamond" in _map
+              and "droneFeature" in _map,
+              "drones layer or diamond marker missing")
+        check("map page polls /api/drones every 5 s and updates the markers in place",
+              "fetch(\"/api/drones\"" in _map
+              and "setTimeout(loadDrones, 5000)" in _map
+              and "setData" in _map,
+              "drones poll or in-place update missing")
+        check("map page shows an honest empty state when the receiver is down",
+              "No drones heard yet" in _map
+              and "Could not load drones from the hub." in _map
+              and "Receiving Remote ID over Bluetooth" in _map,
+              "drones empty / down states missing")
+        check("map page shows the drone detail card (serial, position, altitude, speed, heading, operator)",
+              "droneCardHtml" in _map
+              and "Altitude" in _map and "Heading" in _map
+              and "Operator" in _map and "Position" in _map,
+              "drone detail card missing")
+        _hide56 = _map.find('["pins", "directions-panel", "drawings"]')
+        check("drones tab stays visible for shared clients (not in the hidden household list)",
+              _hide56 >= 0
+              and "drones" not in _map[_hide56:_hide56 + 400],
+              "drones is hidden from shared clients or the hide list changed")
+        check("drones never print (like drawings, repeaters and aircraft)",
+              "#drawings, #repeaters, #aircraft, #drones" in _map,
+              "drones missing from the print rules")
+        check("drones marker uses a palette colour (not orange, not yellow/amber)",
+              "DRONE_COLOR = \"#4AA3FF\"" in _map
+              and "#FF7043" not in _map.split("DRONE_COLOR")[1].split(";")[0],
+              "drone marker colour is outside the palette")
+
+        # 57. Radio platform bug hunt (2026-11-30): three real bugs
+        # found by an independent check of the ADS-B (item 37) and
+        # Remote ID (item 38) layers, each reproduced before fixing.
+        # 57a. AircraftTracker had no lock (DroneTracker does): a
+        # concurrent aircraft() + update() at the 200 cap raised
+        # KeyError, which became a 503 on /api/aircraft. The
+        # tracker now locks like DroneTracker.
+        # 57b. ADSBLink stored device_index but _default_sdr_factory()
+        # called _RtlSdr() with no arguments, so a configured device
+        # index was ignored. The factory now takes the index, and
+        # _attempt passes its own device_index through.
+        # 57c. The ADS-B read loop called tracker.update() with no
+        # guard: one malformed decoded dict (a non-numeric track)
+        # raised and killed the whole receiver thread. The loop now
+        # logs and drops a bad message, like remoteid's
+        # _on_advertisement.
+        if _adsb55 is not None:
+            import threading as _th57
+            import numpy as _np57
+            # 57a. Thread safety: concurrent aircraft() + update()
+            # at the cap must never raise.
+            _tr57 = _adsb55.AircraftTracker()
+            for _i57 in range(200):
+                _tr57.update({"icao": "A%05d" % _i57}, 1000.0)
+            _err57 = []
+            _stop57 = _th57.Event()
+
+            def _reader57():
+                _t57 = 1000.0
+                while not _stop57.is_set():
+                    try:
+                        _tr57.aircraft(_t57)
+                    except Exception as _exc57:  # noqa: BLE001 - the test wants the exception
+                        _err57.append(repr(_exc57))
+                        _stop57.set()
+                    _t57 += 0.001
+
+            def _writer57():
+                _n57 = 0
+                while not _stop57.is_set():
+                    _tr57.update({"icao": "N%05d" % _n57},
+                                 1000.0 + _n57 * 0.001)
+                    _n57 += 1
+
+            _rt57 = _th57.Thread(target=_reader57)
+            _wt57 = _th57.Thread(target=_writer57)
+            _rt57.start()
+            _wt57.start()
+            _stop57.wait(timeout=3.0)
+            _stop57.set()
+            _rt57.join(timeout=3)
+            _wt57.join(timeout=3)
+            check("AircraftTracker: concurrent aircraft() + update() at the cap never raises",
+                  len(_err57) == 0, _err57[:1])
+
+            class _FakeRtl57:
+                def __init__(self, *args, **kwargs):
+                    _FakeRtl57.seen = (args, kwargs)
+                    self.sample_rate = None
+                    self.center_freq = None
+                    self.gain = None
+
+                def read_samples(self, n):
+                    return _np57.zeros(n, dtype=complex)
+
+                def close(self):
+                    pass
+
+            # 57b. The factory passes the device index through.
+            _saved_rtl57 = _adsb55._RtlSdr
+            _adsb55._RtlSdr = _FakeRtl57
+            try:
+                try:
+                    _adsb55._default_sdr_factory(2)
+                    _got57 = getattr(_FakeRtl57, "seen", ((), {}))
+                except TypeError as _exc57b:
+                    _got57 = ((), {"device_index": None,
+                                   "error": repr(_exc57b)})
+                check("ADS-B factory passes the device index to the SDR",
+                      _got57[1].get("device_index") == 2, _got57)
+            finally:
+                _adsb55._RtlSdr = _saved_rtl57
+            # 57b (continued). _attempt passes its device_index.
+            # _HAVE_PYRTLSDR is False in this VM (pyrtlsdr is not
+            # installed), so _attempt would bail out as no_library
+            # before ever reaching the factory; force it on for
+            # this check and restore it after. The factory records
+            # EVERY call in a list: the hub's own live ADSBLink
+            # (device_index 0, the config default) retries every
+            # 10 s on a machine with pyrtlsdr installed, and its
+            # retry can land after this link's call — so the
+            # check asserts 3 was passed, not that it was the
+            # only (or last) value recorded.
+            _seen_factory57 = []
+
+            def _rec_factory57(device_index=0):
+                _seen_factory57.append(device_index)
+                return _FakeRtl57()
+
+            _saved_factory57 = _adsb55._default_sdr_factory
+            _saved_have57 = _adsb55._HAVE_PYRTLSDR
+            _adsb55._default_sdr_factory = _rec_factory57
+            _adsb55._HAVE_PYRTLSDR = True
+            try:
+                _link57b = _adsb55.ADSBLink(device_index=3)
+                _link57b.start()
+                import time as _time57
+                _time57.sleep(0.5)
+                _link57b.stop()
+                check("ADSBLink._attempt passes its device_index to the factory",
+                      3 in _seen_factory57,
+                      _seen_factory57)
+            finally:
+                _adsb55._default_sdr_factory = _saved_factory57
+                _adsb55._HAVE_PYRTLSDR = _saved_have57
+            # 57c. A malformed decoded dict must not kill the link.
+            _saved_demod57 = _adsb55.demodulate
+            _saved_decode57 = _adsb55.decode_message
+            _adsb55.demodulate = lambda mag: ["8D40621D58C382D690C8AC2863A7"]
+            _adsb55.decode_message = lambda h: {"icao": "40621D",
+                                                 "track": "not-a-number"}
+            try:
+                _link57c = _adsb55.ADSBLink(sdr_factory=lambda: _FakeRtl57())
+                _link57c.start()
+                _time57.sleep(1.5)
+                # Read the raw state, not snapshot() — snapshot()
+                # restarts a dead thread and would mask the failure.
+                _alive57 = (_link57c._thread is not None
+                            and _link57c._thread.is_alive())
+                _state57 = _link57c._state.get("state")
+                check("ADS-B link survives a malformed decoded dict (stays connected)",
+                      _alive57 and _state57 == "connected",
+                      f"alive={_alive57} state={_state57}")
+                _link57c.stop()
+            finally:
+                _adsb55.demodulate = _saved_demod57
+                _adsb55.decode_message = _saved_decode57
+
+        # §58. Wi-Fi Remote ID (bug-log item 42) — map layer.
+        # The Drones tab shows Wi-Fi drones with a source tag;
+        # BLE drones show no tag. The status line reports both
+        # receivers. The marker stays the same diamond; the tag
+        # is the only difference. (Decoder, tracker, link and
+        # API checks for §58 are added with the rest of the
+        # section when the scratch tests are folded in.)
+        _map58 = os.path.join(os.path.dirname(__file__), "..",
+                              "static", "map.html")
+        _map58_text = open(_map58, encoding="utf-8").read()
+        check("map drone row shows a Wi-Fi tag for Wi-Fi drones",
+              ('"Wi-Fi"' in _map58_text
+               and 'd.source' in _map58_text
+               and "Wi-Fi" in _map58_text),
+              "no Wi-Fi tag in the drone row label")
+        check("map drone detail card shows the source (BLE / Wi-Fi / BLE + Wi-Fi)",
+              ("Source" in _map58_text
+               and "ble+wifi" in _map58_text),
+              "no Source line in the drone detail card")
+        check("map drones status line reports the Wi-Fi receiver",
+              ("Wi-Fi" in _map58_text
+               and 'wifi' in _map58_text
+               and "monitor" in _map58_text.lower()),
+              "no Wi-Fi receiver state in the drones status line")
+        check("map drones footer counts Wi-Fi drones",
+              ("via Wi-Fi" in _map58_text),
+              "no Wi-Fi count in the drones footer")
+        # Review fixes (2026-11-30). The footer is transport-
+        # neutral ("positions from Remote ID.", never "over
+        # Bluetooth" when a Wi-Fi drone is shown), the Wi-Fi
+        # count uses the "·" separator, the detail card's
+        # Source is BLE / Wi-Fi / BLE + Wi-Fi (a shared
+        # droneSourceLabel, not a per-place "Bluetooth"), and
+        # the status line reports the Wi-Fi receiver even when
+        # the BLE link is down (a down BLE link must not hide
+        # a working Wi-Fi receiver).
+        check("map drones footer is transport-neutral (no 'over Bluetooth') and uses the middle-dot separator for the Wi-Fi count",
+              "positions from Remote ID." in _map58_text
+              and "positions from Remote ID over Bluetooth" not in _map58_text
+              and "· \" + wifiN + \" via Wi-Fi" in _map58_text,
+              "footer still attributes positions to Bluetooth / lacks the middle-dot Wi-Fi count")
+        check("map drone detail card uses the shared droneSourceLabel (BLE / Wi-Fi / BLE + Wi-Fi)",
+              "droneSourceLabel" in _map58_text
+              and 'sourceLabel = "Bluetooth"' not in _map58_text
+              and "Source \" + esc(droneSourceLabel(d.source))" in _map58_text,
+              "detail card still hard-codes 'Bluetooth' as the source")
+        _status58 = _map58_text[_map58_text.find("function renderDronesStatus"): _map58_text.find("function renderDrones()", _map58_text.find("function renderDronesStatus"))]
+        check("map drones status line reports the Wi-Fi receiver even when BLE is down",
+              "Wi-Fi: receiving" in _status58
+              and _status58.find('} else {') < _status58.find('var w = dronesState.wifi')
+              and _status58.find('var w = dronesState.wifi') < _status58.find('dronesStatus.textContent = text'),
+              "Wi-Fi state is only reported when BLE is connected")
+        # §58 (deploy). The deploy script and the admin setup
+        # scripts exist (the deploy is the Task 7 deliverable;
+        # the setup scripts are the monitor-mode + channel-hop
+        # step the hub cannot do itself, because it runs
+        # non-admin and WlanHelper needs admin).
+        _scripts58 = os.path.join(os.path.dirname(__file__), "..",
+                                  "scripts")
+        check("Wi-Fi Remote ID deploy script exists",
+              os.path.isfile(os.path.join(_scripts58,
+                                         "deploy-wifirid.ps1")),
+              "scripts/deploy-wifirid.ps1 missing")
+        check("Wi-Fi Remote ID admin setup script exists",
+              os.path.isfile(os.path.join(_scripts58,
+                                         "wifi-rid-setup.ps1")),
+              "scripts/wifi-rid-setup.ps1 missing")
+        check("Wi-Fi Remote ID channel-hop script exists",
+              os.path.isfile(os.path.join(_scripts58,
+                                         "wifi-rid-hop.ps1")),
+              "scripts/wifi-rid-hop.ps1 missing")
+        # §58 (deploy). The deploy script and the admin setup
+        # scripts exist, are ASCII-only (PowerShell 5.1 has no
+        # use for a BOM or a stray non-ASCII byte), copy all
+        # five changed files, install scapy, and run the laptop
+        # smoke last. The setup script sets monitor mode via
+        # WlanHelper and creates the channel-hop task (onstart);
+        # the hop script loops channels 1/6/11. None of the
+        # three scripts stops python by name (that would kill
+        # Recoll's filters too).
+        def _is_ascii58(path):
+            try:
+                with open(path, "rb") as _fh:
+                    return max(_fh.read()) < 128
+            except Exception:
+                return False
+
+        def _script58(name):
+            return open(os.path.join(_scripts58, name),
+                        encoding="utf-8").read()
+
+        _deploy58 = _script58("deploy-wifirid.ps1")
+        _setup58 = _script58("wifi-rid-setup.ps1")
+        _hop58 = _script58("wifi-rid-hop.ps1")
+        check("Wi-Fi Remote ID deploy script is ASCII-only",
+              _is_ascii58(os.path.join(_scripts58, "deploy-wifirid.ps1")),
+              "deploy-wifirid.ps1 has non-ASCII bytes")
+        check("Wi-Fi Remote ID setup script is ASCII-only",
+              _is_ascii58(os.path.join(_scripts58, "wifi-rid-setup.ps1")),
+              "wifi-rid-setup.ps1 has non-ASCII bytes")
+        check("Wi-Fi Remote ID channel-hop script is ASCII-only",
+              _is_ascii58(os.path.join(_scripts58, "wifi-rid-hop.ps1")),
+              "wifi-rid-hop.ps1 has non-ASCII bytes")
+        check("deploy script copies all five changed files",
+              all(f in _deploy58 for f in
+                  ("wifirid.py", "remoteid.py", "hub.py",
+                   "static\\map.html", "tests\\smoke_test.py")),
+              "deploy-wifirid.ps1 does not copy all five files")
+        check("deploy script copies the three Wi-Fi scripts from the scripts/ folder (where scp puts them)",
+              all(s in _deploy58 for s in
+                  ("scripts\\deploy-wifirid.ps1",
+                   "scripts\\wifi-rid-setup.ps1",
+                   "scripts\\wifi-rid-hop.ps1")),
+              "deploy-wifirid.ps1 resolves the scripts from the home-dir root, not scripts/ (it would copy stale copies)")
+        check("deploy script installs scapy and runs the laptop smoke last",
+              "scapy" in _deploy58
+              and "run-laptop-smoke" in "\n".join(_deploy58.splitlines()[-15:]),
+              "deploy-wifirid.ps1 does not install scapy / run the smoke last")
+        check("setup script sets monitor mode via WlanHelper and creates the onstart channel-hop task",
+              "WlanHelper" in _setup58
+              and "mode monitor" in _setup58
+              and "WiFiRID-ChannelHop" in _setup58
+              and ("AtStartup" in _setup58 or "onstart" in _setup58.lower())
+              and "-InterfaceName" in _setup58,
+              "wifi-rid-setup.ps1 does not set monitor mode / create the onstart task")
+        check("setup script prints the verification steps (netsh + Wireshark monitor-mode check)",
+              "netsh wlan show wirelesscapabilities" in _setup58
+              and "Wireshark" in _setup58
+              and "Monitor mode" in _setup58,
+              "wifi-rid-setup.ps1 does not print the verification steps")
+        check("hop script loops channels 1/6/11",
+              all(c in _hop58 for c in ("1", "6", "11"))
+              and "WlanHelper" in _hop58
+              and "channel" in _hop58,
+              "wifi-rid-hop.ps1 does not loop channels 1/6/11")
+        check("none of the three Wi-Fi scripts stops python by name",
+              all("Stop-Process -Name python" not in s for s in
+                  (_deploy58, _setup58, _hop58)),
+              "a Wi-Fi script contains 'Stop-Process -Name python'")
+        # §58 (deploy hardening, found live 2026-11-30). A broken
+        # SDR library must not crash the hub on startup: the
+        # SDR++ folder's rtlsdr.dll is too old for pyrtlsdr
+        # 0.5.1 (it lacks rtlsdr_set_dithering), and the import
+        # raises AttributeError — not ImportError — which the
+        # hub's try/except did not catch, so the hub died at
+        # startup. The library imports must catch Exception, so
+        # any load failure reports no_library instead. The
+        # modules are loaded from their explicit file paths
+        # (not sys.path), so the check is deterministic; a
+        # module that is not deployed yet is skipped, not
+        # failed (remoteid.py arrives with deploy-wifirid.ps1,
+        # not deploy-adsb.ps1).
+        import importlib.util as _ilu58
+        import sys as _sys58
+
+        def _load58(name, path, fake_pkg, fake_code):
+            """Load a module from its file with a fake broken
+            library package first on sys.path. Returns the
+            loaded module, or None when the file is absent."""
+            if not os.path.isfile(path):
+                return None
+            _fake58 = os.path.join(tmp, "fake-" + name + "58")
+            os.makedirs(os.path.join(_fake58, fake_pkg), exist_ok=True)
+            with open(os.path.join(_fake58, fake_pkg, "__init__.py"),
+                      "w", encoding="utf-8") as _fh58:
+                _fh58.write(fake_code)
+            _sys58.path.insert(0, _fake58)
+            _sys58.modules.pop(name, None)
+            _sys58.modules.pop(fake_pkg, None)
+            try:
+                _spec58 = _ilu58.spec_from_file_location(name, path)
+                _mod58 = _ilu58.module_from_spec(_spec58)
+                _sys58.modules[name] = _mod58
+                _spec58.loader.exec_module(_mod58)
+                return _mod58
+            finally:
+                _sys58.path.remove(_fake58)
+                _sys58.modules.pop(fake_pkg, None)
+                _sys58.modules.pop(name, None)
+
+        _base58 = os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__)))
+        _adsb58 = _load58("adsb", os.path.join(_base58, "adsb.py"),
+                          "rtlsdr",
+                          "raise AttributeError(\"function 'rtlsdr_set_dithering' not found\")\n")
+        if _adsb58 is not None:
+            check("adsb.py imports safely when the rtlsdr DLL is too old (reports no_library, never crashes the hub)",
+                  _adsb58._HAVE_PYRTLSDR is False
+                  and _adsb58._RtlSdr is None,
+                  f"_HAVE_PYRTLSDR={_adsb58._HAVE_PYRTLSDR}")
+        _rid58 = _load58("remoteid",
+                         os.path.join(_base58, "remoteid.py"),
+                         "bleak",
+                         "raise AttributeError(\"function 'BleakScanner' not found\")\n")
+        if _rid58 is not None:
+            check("remoteid.py imports safely when bleak is broken (reports no_library, never crashes the hub)",
+                  _rid58._HAVE_BLEAK is False,
+                  f"_HAVE_BLEAK={_rid58._HAVE_BLEAK}")
+        # §58 (hub import safety, review fix 2026-11-30). The
+        # hub must catch Exception — not just ImportError — on
+        # the receiver imports (adsb, remoteid, wifirid): a
+        # non-ImportError raised while importing a receiver
+        # module (e.g. a stale DLL raising AttributeError, or
+        # wifirid importing a broken remoteid) would otherwise
+        # propagate and kill the hub at startup.
+        _hub58 = open(os.path.join(_base58, "hub.py"),
+                      encoding="utf-8").read()
+        def _catches_exception58(mod):
+            # The import block for `mod` is followed (within a
+            # few lines) by "except Exception:" — a plain text
+            # check, no regex escapes to get wrong.
+            _i58 = _hub58.find("from %s import" % mod)
+            if _i58 < 0:
+                return False
+            _seg58 = _hub58[_i58:_i58 + 600]
+            _exc58 = _seg58.find("except Exception:")
+            _imp58 = _seg58.find("except ImportError:")
+            return _exc58 >= 0 and (_imp58 < 0 or _exc58 < _imp58)
+
+        check("hub.py catches Exception (not just ImportError) on the receiver imports",
+              _catches_exception58("adsb")
+              and _catches_exception58("remoteid")
+              and _catches_exception58("wifirid"),
+              "a receiver import in hub.py still catches only ImportError")
+        # §58 (decoder, tracker, link, API — folded in from the
+        # scratch TDD). The 25-byte message encoders are the
+        # OpenDroneID test vectors (same as §56); the beacon
+        # builders are new here.
+        import struct as _st58
+        import wifirid as _wr58
+        import remoteid as _rm58
+
+        def _enc_basic58(id_type, ua_type, uas_id):
+            _o = bytearray(25)
+            _o[0] = 0x02
+            _o[1] = ((id_type & 0xF) << 4) | (ua_type & 0xF)
+            _r = uas_id.encode("ascii")[:20]
+            _o[2:2 + len(_r)] = _r
+            return bytes(_o)
+
+        def _enc_loc58(status, direction, speed_h, speed_v, lat, lon,
+                       alt_baro, alt_geo, height_type, height,
+                       horiz_acc, vert_acc, speed_acc, baro_acc,
+                       timestamp, ts_acc):
+            _o = bytearray(25)
+            _o[0] = 0x12
+            _db, _ew = ((int(direction - 180), 1) if direction >= 180
+                        else (int(direction), 0))
+            if speed_h is None or speed_h >= 254.25:
+                _sb, _mult = 0xFF, 0
+            elif speed_h > 63.75:
+                _sb, _mult = int(speed_h / 0.75), 1
+            else:
+                _sb, _mult = int(speed_h / 0.25), 0
+            _o[1] = ((status & 0xF) << 4) | ((height_type & 0x1) << 2) \
+                | ((_ew & 0x1) << 1) | (_mult & 0x1)
+            _o[2] = _db
+            _o[3] = _sb
+            _o[4] = (126 if speed_v is None
+                     else max(-128, min(127, int(speed_v / 0.5)))) & 0xFF
+            _st58.pack_into("<i", _o, 5, int(lat * 1e7))
+            _st58.pack_into("<i", _o, 9, int(lon * 1e7))
+            _st58.pack_into("<H", _o, 13, 0 if alt_baro is None else int((alt_baro + 1000) / 0.5))
+            _st58.pack_into("<H", _o, 15, 0 if alt_geo is None else int((alt_geo + 1000) / 0.5))
+            _st58.pack_into("<H", _o, 17, 0 if height is None else int((height + 1000) / 0.5))
+            _o[19] = ((vert_acc & 0xF) << 4) | (horiz_acc & 0xF)
+            _o[20] = ((baro_acc & 0xF) << 4) | (speed_acc & 0xF)
+            _st58.pack_into("<H", _o, 21, 0xFFFF if timestamp is None else int(timestamp / 0.1))
+            _o[23] = ts_acc & 0xF
+            return bytes(_o)
+
+        # The OpenDroneID Location vector: 45.539309 /
+        # -122.966389, 100/110/80 m, direction 215, 5.25 m/s,
+        # 5.0 m/s vertical, 360.5 s.
+        _loc58 = _enc_loc58(2, 215, 5.25, 5.0, 45.539309, -122.966389,
+                            100, 110, 0, 80, 0, 0, 0, 0, 360.5, 0)
+
+        def _mac58(mac):
+            return bytes(int(b, 16) for b in mac.split(":"))
+
+        def _beacon58(addr2="aa:bb:cc:dd:ee:ff", ies=b""):
+            _hdr = (b"\x80\x00" + b"\x00\x00"
+                    + b"\xff\xff\xff\xff\xff\xff"
+                    + _mac58(addr2) + _mac58(addr2) + b"\x00\x00")
+            _fixed = b"\x00" * 8 + b"\x64\x00" + b"\x01\x00"
+            return _hdr + _fixed + ies
+
+        def _beacon_ie58(oui, msg, addr2="aa:bb:cc:dd:ee:ff"):
+            _data = oui + b"\x0d\x01" + msg
+            return _beacon58(addr2=addr2,
+                             ies=bytes([221, len(_data)]) + _data)
+
+        def _basic58(serial):
+            return {"type": 0x0, "message_type": "basic_id",
+                    "protocol_version": 2, "id_type": 1, "ua_type": 1,
+                    "uas_id": serial}
+
+        def _locd58(lat, lon):
+            return {"type": 0x1, "message_type": "location",
+                    "protocol_version": 2, "status": 2,
+                    "status_name": "airborne", "direction": 180,
+                    "speed_horizontal": 5.0, "speed_vertical": 0.0,
+                    "latitude": lat, "longitude": lon,
+                    "altitude_baro": 100, "altitude_geo": 110,
+                    "height": 80, "height_type": 0,
+                    "horiz_accuracy": 0, "vert_accuracy": 0,
+                    "speed_accuracy": 0, "baro_accuracy": 0,
+                    "timestamp": 100.0, "ts_accuracy": 0}
+
+        # Decoder.
+        _d58 = _wr58.decode_wifi_beacon(_beacon_ie58(b"\xfa\x0b\xbc", _loc58))
+        check("Wi-Fi beacon ASTM IE decodes (Location, serial, position)",
+              len(_d58) == 1 and _d58[0]["message_type"] == "location"
+              and abs(_d58[0]["latitude"] - 45.539309) < 1e-5
+              and abs(_d58[0]["longitude"] - (-122.966389)) < 1e-5,
+              f"got {_d58}")
+        check("Wi-Fi beacon with only a DJI DroneID IE is ignored (different OUI)",
+              _wr58.decode_wifi_beacon(_beacon_ie58(b"\x26\x37\x12", b"\x00" * 25)) == [],
+              "DJI OUI decoded as ASTM")
+        check("Wi-Fi beacon with a truncated ASTM IE is dropped",
+              _wr58.decode_wifi_beacon(_beacon_ie58(b"\xfa\x0b\xbc", b"\x00" * 10)) == [],
+              "truncated IE decoded")
+        _both58 = (bytes([221, 28]) + b"\x26\x37\x12" + b"\x00" * 25
+                   + bytes([221, 30]) + b"\xfa\x0b\xbc" + b"\x0d\x01" + _loc58)
+        _db58 = _wr58.decode_wifi_beacon(_beacon58(ies=_both58))
+        check("Wi-Fi beacon with DJI + ASTM IEs decodes only the ASTM one",
+              len(_db58) == 1 and _db58[0]["message_type"] == "location",
+              f"got {_db58}")
+        _data58 = bytearray(_beacon_ie58(b"\xfa\x0b\xbc", _loc58))
+        _data58[0] = 0x08  # a data frame, not a beacon
+        check("Wi-Fi data frame is ignored (beacons and probe responses only)",
+              _wr58.decode_wifi_beacon(bytes(_data58)) == [],
+              "data frame decoded")
+        check("Wi-Fi short/truncated frame is ignored (never a crash)",
+              _wr58.decode_wifi_beacon(b"\x80\x00") == []
+              and _wr58.decode_wifi_beacon(b"") == [],
+              "short frame decoded")
+        # The framing seam (plan Task 1): the raw 25-byte
+        # message bytes are what the decoder sees — the OUI +
+        # type + counter are stripped, and a frame with no
+        # ASTM element yields None.
+        check("extract_rid_payload returns the raw 25-byte message (OUI + type + counter stripped)",
+              _wr58.extract_rid_payload(_beacon_ie58(b"\xfa\x0b\xbc", _loc58)) == _loc58,
+              "extract_rid_payload did not return the 25-byte message")
+        check("extract_rid_payload returns None for a DJI-only frame",
+              _wr58.extract_rid_payload(_beacon_ie58(b"\x26\x37\x12", b"\x00" * 25)) is None,
+              "extract_rid_payload returned a payload for a DJI frame")
+        # wifirid.py carries no em-dashes in its user-facing
+        # reasons (the hub's convention is plain hyphens).
+        check("wifirid.py has no em-dashes (user-facing reasons use plain hyphens)",
+              "\u2014" not in open(os.path.join(_base58, "wifirid.py"),
+                                   encoding="utf-8").read(),
+              "wifirid.py still contains an em-dash")
+        # Source MAC.
+        check("Wi-Fi frame source is the 802.11 header address 2",
+              _wr58.wifi_frame_source(_beacon58(addr2="aa:bb:cc:dd:ee:ff")) == "aa:bb:cc:dd:ee:ff",
+              "wrong source address")
+        check("Wi-Fi short frame has no source address",
+              _wr58.wifi_frame_source(b"\x80\x00") is None,
+              "short frame gave a source")
+        # Tracker merge.
+        _t58 = _rm58.DroneTracker()
+        _t58.update(_basic58("DRONE123"), "aa:bb:cc:dd:ee:01", 1000.0, source="ble")
+        _t58.update(_basic58("DRONE123"), "aa:bb:cc:dd:ee:02", 1001.0, source="wifi")
+        _m58 = _t58.drones(1001.0)
+        check("Tracker merges the same serial heard on BLE and Wi-Fi into one drone (ble+wifi)",
+              len(_m58) == 1 and _m58[0]["source"] == "ble+wifi"
+              and _m58[0]["uas_id"] == "DRONE123",
+              f"got {_m58}")
+        _t58b = _rm58.DroneTracker()
+        _t58b.update(_basic58("AAA"), "aa:bb:cc:dd:ee:01", 1000.0, source="ble")
+        _t58b.update(_basic58("BBB"), "aa:bb:cc:dd:ee:02", 1001.0, source="wifi")
+        check("Tracker keeps different serials separate (two drones)",
+              len(_t58b.drones(1001.0)) == 2,
+              "different serials merged")
+        _t58c = _rm58.DroneTracker()
+        _t58c.update(_basic58("AAA"), "aa:bb:cc:dd:ee:01", 1000.0)
+        _g58 = _t58c.drones(1000.0)
+        check("BLE path unchanged when no source is given (defaults to ble)",
+              len(_g58) == 1 and _g58[0]["source"] == "ble"
+              and _g58[0]["id"] == "aa:bb:cc:dd:ee:01",
+              f"got {_g58}")
+        _t58d = _rm58.DroneTracker()
+        _t58d.update(_basic58("DRONE123"), "aa:bb:cc:dd:ee:01", 1000.0, source="ble")
+        _t58d.update(_locd58(45.0, -122.0), "aa:bb:cc:dd:ee:01", 1001.0, source="ble")
+        _t58d.update(_basic58("DRONE123"), "aa:bb:cc:dd:ee:02", 1002.0, source="wifi")
+        _t58d.update(_locd58(46.0, -123.0), "aa:bb:cc:dd:ee:02", 1003.0, source="wifi")
+        _h58 = _t58d.drones(1003.0)
+        check("Merged drone keeps the fresher position (Wi-Fi Location wins)",
+              len(_h58) == 1 and _h58[0]["source"] == "ble+wifi"
+              and abs(_h58[0]["lat"] - 46.0) < 1e-5
+              and abs(_h58[0]["lon"] - (-123.0)) < 1e-5,
+              f"got {_h58}")
+        _t58e = _rm58.DroneTracker()
+        _t58e.update(_locd58(45.0, -122.0), "aa:bb:cc:dd:ee:01", 1000.0, source="ble")
+        _t58e.update(_locd58(46.0, -123.0), "aa:bb:cc:dd:ee:02", 1001.0, source="wifi")
+        check("A record with no serial never merges (two drones)",
+              len(_t58e.drones(1001.0)) == 2,
+              "no-serial records merged")
+        # Link (fake capture seam).
+        class _FakeCap58:
+            def __init__(self, callback):
+                self._callback = callback
+                self.started = False
+
+            def start(self):
+                self.started = True
+
+            def stop(self):
+                self.started = False
+
+            def emit(self, frame):
+                self._callback(frame)
+
+        _link58a = _wr58.WiFiRIDLink(_force_no_library=True)
+        _snap58a = _link58a.snapshot(wait=3.0)
+        check("Wi-Fi link reports no_library when scapy is missing",
+              _snap58a["state"] == "no_library"
+              and _snap58a["connected"] is False
+              and _snap58a["drones"] == [],
+              f"got {_snap58a}")
+        _link58b = _wr58.WiFiRIDLink(capture_factory=_FakeCap58)
+        _snap58b = _link58b.snapshot(wait=3.0)
+        check("Wi-Fi link reports no_device when no interface is configured",
+              _snap58b["state"] == "no_device"
+              and "wifi_rid_interface" in _snap58b["reason"],
+              f"got {_snap58b}")
+        _link58c = _wr58.WiFiRIDLink(interface="Wi-Fi 2", capture_factory=_FakeCap58)
+        _link58c.start()
+        _link58c.snapshot(wait=3.0)
+        _fake58c = _link58c._capture
+        _fake58c.emit(_beacon_ie58(b"\xfa\x0b\xbc", _loc58))
+        _snap58c = _link58c.snapshot()
+        check("Wi-Fi link decodes a beacon through the capture (one wifi drone, monitor true)",
+              _snap58c["connected"] is True
+              and len(_snap58c["drones"]) == 1
+              and _snap58c["drones"][0]["source"] == "wifi"
+              and _snap58c["wifi"]["frames_rid"] == 1
+              and _snap58c["wifi"]["monitor"] is True,
+              f"got {_snap58c}")
+        _link58c.stop()
+        _link58d = _wr58.WiFiRIDLink(interface="Wi-Fi 2", capture_factory=_FakeCap58)
+        _link58d.start()
+        _link58d.snapshot(wait=3.0)
+        _fake58d = _link58d._capture
+        _fake58d.emit(b"\x08\x00" + b"\x00" * 40)  # a data frame, not management
+        _snap58d = _link58d.snapshot()
+        check("Wi-Fi link reports not-monitor-mode when frames arrive but none are management",
+              _snap58d["wifi"]["monitor"] is False
+              and "monitor mode" in _snap58d["reason"].lower(),
+              f"got {_snap58d}")
+        _link58d.stop()
+        _link58e = _wr58.WiFiRIDLink(interface="Wi-Fi 2", capture_factory=_FakeCap58)
+        _link58e.start()
+        _link58e.snapshot(wait=3.0)
+        _fake58e = _link58e._capture
+        _fake58e.emit(b"\x80\x00")
+        _fake58e.emit(b"not a frame at all, just bytes")
+        _snap58e = _link58e.snapshot()
+        check("Wi-Fi link never crashes on a bad frame (stays connected, no drones)",
+              _snap58e["connected"] is True
+              and _snap58e["drones"] == [],
+              f"got {_snap58e}")
+        _link58e.stop()
+        # Review fixes (2026-11-30). The monitor-mode reason
+        # must NOT expire to no_signal: a capture that sees
+        # frames but zero management frames is a setup problem
+        # (not in monitor mode), not "no drone nearby" — so
+        # after 60 s the state stays connected with the
+        # monitor-mode reason.
+        _link58f = _wr58.WiFiRIDLink(interface="Wi-Fi 2", capture_factory=_FakeCap58)
+        _link58f.start()
+        _link58f.snapshot(wait=3.0)
+        _fake58f = _link58f._capture
+        _fake58f.emit(b"\x08\x00" + b"\x00" * 40)  # a data frame, not management
+        import time as _time58f
+        # Pretend 120 s have passed since connect with no
+        # Remote ID frame (the _refresh() no_signal trigger).
+        _link58f._connected_at = _time58f.time() - 120
+        _link58f._last_frame_at = None
+        _link58f._refresh()
+        _snap58f = _link58f.snapshot()
+        check("Wi-Fi monitor-mode reason does not expire to no_signal (stays connected, monitor-mode reason)",
+              _snap58f["state"] == "connected"
+              and _snap58f["wifi"]["monitor"] is False
+              and "monitor mode" in _snap58f["reason"].lower(),
+              f"got {_snap58f}")
+        _link58f.stop()
+        # The reported channel is refreshed (the hopper changes
+        # it every 2 s, so a connect-time read goes stale): a
+        # re-read through the throttle picks up the new value.
+        _link58g = _wr58.WiFiRIDLink(interface="Wi-Fi 2", capture_factory=_FakeCap58)
+        _link58g.start()
+        _link58g.snapshot(wait=3.0)
+        _saved_read58 = _wr58._read_channel
+        _wr58._read_channel = lambda iface: 11
+        try:
+            _link58g._last_channel_read_at = 0.0
+            _link58g._refresh()
+            _ch58 = _link58g._channel
+        finally:
+            _wr58._read_channel = _saved_read58
+        check("Wi-Fi link refreshes the reported channel (not just the connect-time value)",
+              _ch58 == 11, f"channel={_ch58}")
+        _link58g.stop()
+        # A corrupt stream must not flood hub.log: the
+        # per-bad-frame log is throttled to at most one line a
+        # minute (the first failure still surfaces). A tracker
+        # that raises on every frame is the corrupt stream.
+        _log58h = []
+
+        class _RaisingTracker58:
+            def update(self, *a, **k):
+                raise ValueError("bad frame")
+
+            def drones(self, now):
+                return []
+
+        _link58h = _wr58.WiFiRIDLink(interface="Wi-Fi 2", capture_factory=_FakeCap58,
+                                     tracker=_RaisingTracker58(), log=_log58h.append)
+        _link58h.start()
+        _link58h.snapshot(wait=3.0)
+        _fake58h = _link58h._capture
+        for _i58h in range(3):
+            _fake58h.emit(_beacon_ie58(b"\xfa\x0b\xbc", _loc58))
+        _bad58h = [m for m in _log58h if "frame failed" in m]
+        check("Wi-Fi bad-frame log is throttled (at most one line per minute, not one per frame)",
+              len(_bad58h) == 1, f"logged {_bad58h}")
+        _link58h.stop()
+        # API merge (stubbed links, same shape as §56).
+        _real_ble58 = getattr(hub, "remoteid_link", None)
+        _real_wifi58 = getattr(hub, "wifirid_link", None)
+
+        class _StubBle58:
+            def snapshot(self, wait=None):
+                return {"connected": True, "state": "connected",
+                        "reason": "Receiving Remote ID over Bluetooth.",
+                        "drones": [{"id": "AA:BB:CC:DD:EE:01", "source": "ble",
+                                    "uas_id": "DRONE123", "lat": 45.53931,
+                                    "lon": -122.96639, "altitude_m": 110,
+                                    "speed_ms": 5.25, "heading_deg": 215,
+                                    "vertical_speed_ms": 5.0,
+                                    "operator_lat": 45.53932,
+                                    "operator_lon": -122.96638,
+                                    "operator_id": "OP123",
+                                    "last_seen": 1764450000.0, "age_s": 2.0}],
+                        "frames_seen": 3, "drones_tracked": 1,
+                        "last_frame_at": 1764450000.0,
+                        "updated_at": "2026-11-30T12:00:00Z"}
+
+        class _StubWifi58:
+            def snapshot(self, wait=None):
+                return {"connected": True, "state": "connected",
+                        "reason": "Receiving Remote ID over Wi-Fi.",
+                        "drones": [{"id": "AA:BB:CC:DD:EE:02", "source": "wifi",
+                                    "uas_id": "DRONE456", "lat": 46.0,
+                                    "lon": -123.0, "altitude_m": 120,
+                                    "speed_ms": 6.0, "heading_deg": 90,
+                                    "vertical_speed_ms": 0.0,
+                                    "operator_lat": None, "operator_lon": None,
+                                    "operator_id": None,
+                                    "last_seen": 1764450000.0, "age_s": 1.0}],
+                        "frames_seen": 2, "drones_tracked": 1,
+                        "last_frame_at": 1764450000.0,
+                        "updated_at": "2026-11-30T12:00:00Z",
+                        "wifi": {"connected": True, "state": "connected",
+                                 "reason": "Receiving Remote ID over Wi-Fi.",
+                                 "frames_total": 50, "frames_mgmt": 40,
+                                 "frames_rid": 2, "channel": 6,
+                                 "monitor": True}}
+
+        try:
+            hub.remoteid_link = _StubBle58()
+            hub.wifirid_link = _StubWifi58()
+            _snap58f = hub.drones()
+            check("API merges BLE and Wi-Fi drones (wifi sub-object, both sources listed)",
+                  "wifi" in _snap58f
+                  and _snap58f["wifi"]["state"] == "connected"
+                  and _snap58f["wifi"]["frames_rid"] == 2
+                  and _snap58f["wifi"]["channel"] == 6
+                  and _snap58f["wifi"]["monitor"] is True
+                  and all("source" in d for d in _snap58f["drones"])
+                  and sorted(d["source"] for d in _snap58f["drones"]) == ["ble", "wifi"],
+                  f"got {_snap58f}")
+            hub.wifirid_link = None
+            _snap58g = hub.drones()
+            check("API reports wifi no_library (not a crash) when the Wi-Fi module did not load",
+                  _snap58g["wifi"]["state"] == "no_library"
+                  and _snap58g["wifi"]["connected"] is False
+                  and _snap58g["drones"][0]["source"] == "ble",
+                  f"got {_snap58g}")
+        finally:
+            hub.remoteid_link = _real_ble58
+            hub.wifirid_link = _real_wifi58
+
+        # 59. One-line top bar (2026-11-30, item 43): the 7-item nav
+        # wrapped to two rows at every desktop width — measured with
+        # the real Inter glyph widths, the nav is ~708px against a
+        # ~688px middle column at 1920px (~684 vs ~622 at 1366px).
+        # The nav never wraps now, the search column and nav padding
+        # are tightened so it fits, the caret is a CSS chevron
+        # (Inter has no U+25BE glyph, so it rendered in a fallback
+        # font), and the menus fade/slide instead of snapping. The
+        # map toolbar gets the same one-line treatment (nowrap +
+        # horizontal scroll). Small phones keep the wrap.
+        _views59 = _re.search(r"\.views\s*\{([^}]*)\}", _htext)
+        check("nav never wraps (flex-wrap: nowrap on .views)",
+              _views59 is not None
+              and "flex-wrap: nowrap" in _views59.group(1),
+              "views rule missing or still wraps")
+        check("search column narrowed so the nav fits (max 340px)",
+              "clamp(220px, 24vw, 340px)" in _htext
+              and "clamp(260px, 29vw, 440px)" not in _htext,
+              "app-bar search column still the wide one")
+        check("nav link padding tightened (max 9px a side)",
+              "clamp(5px, .6vw, 9px)" in _htext
+              and "clamp(6px, .75vw, 12px)" not in _htext,
+              "nav link padding still the wide one")
+        check("brand sub hides below 1300px (frees room for the nav)",
+              _re.search(r"@media\s*\(max-width:\s*1300px\)\s*\{[^}]*"
+                         r"\.brand\s+\.sub\s*\{\s*display:\s*none",
+                         _htext) is not None,
+              "no 1300px media query hiding the brand sub")
+        check("caret is a CSS chevron, not the fallback-font glyph",
+              ".nav-chevron" in _htext
+              and "rotate(45deg)" in _htext
+              and "\u25be" not in _htext,
+              "caret still the text glyph")
+        _menu59 = _re.search(r"\.nav-menu\s*\{([^}]*)\}", _htext)
+        check("menu fades/slides in instead of snapping (visibility + opacity)",
+              _menu59 is not None
+              and "visibility: hidden" in _menu59.group(1)
+              and "opacity: 0" in _menu59.group(1)
+              and "transition:" in _menu59.group(1)
+              and "display: none" not in _menu59.group(1),
+              "nav-menu still display:none/block")
+        _open59 = _re.search(r"\.nav-item:hover\s+\.nav-menu[^{]*\{([^}]*)\}",
+                             _htext)
+        check("menu open state is visible + opaque (not display: block)",
+              _open59 is not None
+              and "visibility: visible" in _open59.group(1)
+              and "opacity: 1" in _open59.group(1)
+              and "display: block" not in _open59.group(1),
+              "menu open rule missing or still display:block")
+        check("menu styling tightened (7px radius, 7px item padding)",
+              _menu59 is not None
+              and "border-radius: 7px" in _menu59.group(1)
+              and "padding: 7px 10px" in _htext,
+              "menu radius/padding not tightened")
+        check("all seven nav items and their dropdowns still present",
+              _htext.count('class="nav-item"') == 7
+              and _htext.count('class="nav-menu"') == 7,
+              "a nav item or dropdown went missing")
+        check("small phones still let the nav wrap (max-width 570px)",
+              _re.search(r"@media\s*\(max-width:\s*570px\)\s*\{[\s\S]*?"
+                         r"\.views\s*\{[^}]*flex-wrap:\s*wrap",
+                         _htext) is not None,
+              "no phone fallback for the nav wrap")
+        _toolbar59 = _re.search(r"#toolbar\s*\{([^}]*)\}", _map)
+        check("map toolbar never wraps (nowrap + horizontal scroll)",
+              _toolbar59 is not None
+              and "flex-wrap: nowrap" in _toolbar59.group(1)
+              and "overflow-x: auto" in _toolbar59.group(1),
+              "toolbar rule missing or still wraps")
+        check("map toolbar scrollbar hidden (clean look)",
+              "#toolbar::-webkit-scrollbar" in _map,
+              "toolbar scrollbar rule missing")
+        check("map toolbar keeps all its controls",
+              'id="map-home"' in _map and 'id="map-look"' in _map
+              and 'id="pinmode"' in _map and 'id="draw-mode"' in _map
+              and 'id="print-map"' in _map and 'id="panels-toggle"' in _map
+              and 'id="map-search"' in _map,
+              "a toolbar control went missing")
+        # 59b. Fit measurement (Spec review finding c2): the clamp
+        # strings above do not prove the nav fits — measure the real
+        # Inter glyph widths and assert the nav fits its grid column
+        # at 1920 and 1366 CSS px. The layout numbers are parsed out
+        # of the served CSS (not hardcoded), so a future CSS change
+        # that breaks the fit goes red here. Skipped where fontTools
+        # or the font file is missing (the laptop smoke has neither).
+        _have_font59 = False
+        try:
+            from fontTools.ttLib import TTFont as _TTFont59
+            from fontTools.varLib.instancer import instantiateVariableFont as _inst59
+            _font59 = os.path.join(BASE_DIR, "static", "brand", "inter.woff2")
+            _have_font59 = os.path.isfile(_font59)
+        except ImportError:
+            _have_font59 = False
+        if not _have_font59:
+            print("SKIP nav fit measurement — fontTools or inter.woff2 missing")
+        else:
+            try:
+                def _grab59(_pat, _name):
+                    _m59 = _re.search(_pat, _htext, _re.S)
+                    if not _m59:
+                        raise ValueError("could not parse " + _name)
+                    return _m59
+                _cw59 = float(_grab59(r"--content-width:\s*([\d.]+)px",
+                                      "content-width").group(1))
+                _gut59 = tuple(float(_x) for _x in _grab59(
+                    r"--gutter:\s*clamp\(([\d.]+)px,\s*([\d.]+)vw,\s*([\d.]+)px\)",
+                    "gutter").groups())
+                _srch59 = tuple(float(_x) for _x in _grab59(
+                    r"\.app-bar\s*\{[^}]*grid-template-columns:\s*auto\s+minmax\(0,\s*1fr\)\s*"
+                    r"clamp\(([\d.]+)px,\s*([\d.]+)vw,\s*([\d.]+)px\)",
+                    "app-bar search column").groups())
+                _gap59 = tuple(float(_x) for _x in _grab59(
+                    r"\.app-bar\s*\{[^}]*gap:\s*[\d.]+px\s+clamp\(([\d.]+)px,\s*"
+                    r"([\d.]+)vw,\s*([\d.]+)px\)", "app-bar gap").groups())
+                _pad59 = tuple(float(_x) for _x in _grab59(
+                    r"\.views a\s*\{[^}]*padding:\s*6px\s+clamp\(([\d.]+)px,\s*"
+                    r"([\d.]+)vw,\s*([\d.]+)px\)", "nav link padding").groups())
+                _sub59 = float(_grab59(
+                    r"@media\s*\(max-width:\s*([\d.]+)px\)\s*\{[^}]*\.brand\s+\.sub\s*\{\s*display:\s*none",
+                    "brand sub breakpoint").group(1))
+                def _clamp59(_lo, _pct, _hi, _vw):
+                    return min(max(_lo, _pct / 100.0 * _vw), _hi)
+                def _tw59(_font, _text, _size):
+                    _cmap = _font.getBestCmap()
+                    _hmtx = _font["hmtx"]
+                    _upm = _font["head"].unitsPerEm
+                    _w59 = 0
+                    for _c in _text:
+                        if ord(_c) not in _cmap:
+                            raise ValueError("no glyph for %r" % _c)
+                        _w59 += _hmtx[_cmap[ord(_c)]][0]
+                    return _w59 / _upm * _size
+                _f600_59 = _TTFont59(_font59)
+                _inst59(_f600_59, {"wght": 600}, inplace=True)
+                _f700_59 = _TTFont59(_font59)
+                _inst59(_f700_59, {"wght": 700}, inplace=True)
+                _f400_59 = _TTFont59(_font59)
+                _inst59(_f400_59, {"wght": 400}, inplace=True)
+                _fit59 = True
+                _detail59 = ""
+                for _vw59 in (1920, 1366):
+                    _inner59 = min(_cw59, _vw59) - 2 * _clamp59(*_gut59, _vw59)
+                    _brand59 = 34 + 9 + _tw59(_f700_59, "Pandora\u2019s Box",
+                                            _clamp59(19, 1.8, 23, _vw59))
+                    if _vw59 > _sub59:
+                        _brand59 += 9 + _tw59(_f400_59, "Mk1", 12)
+                    _middle59 = (_inner59 - _brand59
+                                 - _clamp59(*_srch59, _vw59)
+                                 - 2 * _clamp59(*_gap59, _vw59))
+                    _pad59v = _clamp59(*_pad59, _vw59)
+                    _nav59 = 0
+                    for _label59 in ("Command Center", "Map", "Radio", "Library",
+                                     "Inventory", "Family Plan", "Settings"):
+                        # label text + padding; chevron 7px + the
+                        # 5px gap inside the toggle button = 12px.
+                        _nav59 += _tw59(_f600_59, _label59, 14) + 2 * _pad59v + 12
+                    _nav59 += 6 * 4
+                    if _nav59 > _middle59:
+                        _fit59 = False
+                        _detail59 += (f" vw{_vw59}: nav {_nav59:.1f} > "
+                                      f"column {_middle59:.1f};")
+                check("nav fits its grid column at 1920 and 1366 (measured Inter widths)",
+                      _fit59, _detail59 or "measured fit")
+            except ValueError as _e59:
+                check("nav fits its grid column at 1920 and 1366 (measured Inter widths)",
+                      False, "measurement setup failed: " + str(_e59))
+
+        # §60. UI polish (bug-log item 44) — one token system.
+        # 60a. map.html :root defines the tokens ui.html has, so
+        # the map page stops hardcoding the same values.
+        _root60 = _re.search(r":root\s*\{([^}]*)\}", _map)
+        _tokens60a = ["--line2:", "--muted2:", "--accent-soft:",
+                      "--on-accent:", "--green:", "--accent-dim:",
+                      "--accent-tint:", "--dur-exit:", "--ease-exit:",
+                      "--sans:", "--mono:", "--radius-sm:",
+                      "--radius-md:", "--radius-lg:", "--shadow-menu:",
+                      "--shadow-modal:", "--text-xs:", "--text-sm:",
+                      "--text-md:", "--text-base:", "--text-lg:",
+                      "--text-xl:", "--text-2xl:", "--text-3xl:",
+                      "--pin-on-light:", "--panel-overlay:",
+                      "--tab-line:"]
+        check("map :root defines the shared design tokens",
+              _root60 is not None
+              and all(t in _root60.group(1) for t in _tokens60a),
+              "map :root is missing tokens")
+        # 60b. No hardcoded colors in the map CSS outside :root.
+        # MapLibre's own control overrides keep their !important
+        # literals, comments keep their documented values, and the
+        # @media print block is a different medium (dark text on
+        # white paper) so its #fff/#000 literals stay. The
+        # #goto:focus ring (rgba .18) belongs to Task 5, not here.
+        _style60 = _re.search(r"<style>([\s\S]*?)</style>", _map)
+        _css60 = _style60.group(1) if _style60 else ""
+        _css60 = _css60.split("@media print")[0]
+        _css60 = _re.sub(r":root\s*\{[^}]*\}", "", _css60)
+        _css60 = _re.sub(r"/\*[\s\S]*?\*/", "", _css60)
+        _css60 = _re.sub(r"\.maplibregl-ctrl[^{]*\{[^}]*\}", "", _css60)
+        _bad60b = ["#C1CADC", "#EDF0F7", "#171E2B", "#2C384A",
+                   "#4A5FC1", "#E53935", "#111726", "#555",
+                   "rgba(13,17,23,", "rgba(13, 17, 23,",
+                   "rgba(255,255,255,.12)", "rgba(255,255,255,.06)",
+                   "rgba(255,255,255,.05)"]
+        _found60b = [b for b in _bad60b if b in _css60]
+        check("map CSS uses tokens, not hardcoded colors (outside :root, MapLibre controls, print)",
+              not _found60b,
+              f"hardcoded colors remain: {_found60b}")
+        # 60c. One radius scale (6/8/12). The .nav-menu keeps
+        # its 7px radius (pinned by item 43's §59 check).
+        _navmenu60 = _re.search(r"\.nav-menu\s*\{([^}]*)\}", _htext)
+        _htext60c = _re.sub(r"\.nav-menu\s*\{[^}]*\}", "", _htext)
+        check("ui radius uses one scale (no off-scale 7/9/10/2px outside .nav-menu)",
+              "border-radius: 7px" not in _htext60c
+              and "border-radius: 9px" not in _htext60c
+              and "border-radius: 10px" not in _htext60c
+              and "border-radius: 2px" not in _htext60c,
+              "an off-scale radius remains in ui.html")
+        check("nav-menu keeps its 7px radius (item 43, not clobbered)",
+              _navmenu60 is not None
+              and "border-radius: 7px" in _navmenu60.group(1),
+              "nav-menu radius changed")
+        check("map toolbar radius is on the scale (no 11px)",
+              "border-radius: 11px" not in _map,
+              "toolbar still has the 11px radius")
+        _root60u = _re.search(r":root\s*\{([^}]*)\}", _htext)
+        check("both pages define the radius tokens and use them",
+              _root60u is not None
+              and "--radius-sm:" in _root60u.group(1)
+              and "--radius-md:" in _root60u.group(1)
+              and "--radius-lg:" in _root60u.group(1)
+              and "var(--radius-md)" in _htext
+              and "var(--radius-sm)" in _htext
+              and "var(--radius-lg)" in _htext
+              and "var(--radius-sm)" in _map
+              and "var(--radius-md)" in _map
+              and "var(--radius-lg)" in _map,
+              "radius tokens missing or unused")
+        # 60e. Visible keyboard focus on the map page (matches
+        # ui.html's global :focus-visible). The #goto base rule
+        # keeps its outline: none — its :focus ring replaces it.
+        _focus60 = _re.findall(r":focus[^{]*\{([^}]*)\}", _map)
+        check("map focus rules show a ring, never outline: none",
+              bool(_focus60)
+              and all("outline: none" not in b for b in _focus60),
+              "a :focus rule still hides the outline")
+        check("map has the global :focus-visible ring (same as ui.html)",
+              ":focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }" in _map,
+              "no global :focus-visible rule in map.html")
+        _goto60 = _re.search(r"#goto:focus\s*\{([^}]*)\}", _map)
+        check("goto focus ring uses the accent tint token",
+              _goto60 is not None
+              and "var(--accent-tint)" in _goto60.group(1)
+              and "rgba(170,184,237,.18)" not in _goto60.group(1),
+              "goto focus ring still hardcoded")
+        # 60g. Shared panel controls (item 44): one grouped rule
+        # for the slide-out panel buttons/inputs, and 44px touch
+        # targets on touch-primary devices. (The toolbar group
+        # lands after item 43 finishes — it owns #toolbar.)
+        _panel60 = _re.search(
+            r"#directions select, #directions input\[type=\"text\"\],\s*"
+            r"#directions \.dir-actions button,\s*"
+            r"\.draw-io button, \.draw-import-label,\s*"
+            r"#draw-form input\[type=\"text\"\], #draw-form select, #draw-form textarea\s*\{([^}]*)\}",
+            _map)
+        check("panel controls share one grouped rule",
+              _panel60 is not None
+              and "background: var(--panel)" in _panel60.group(1)
+              and "border-radius: var(--radius-sm)" in _panel60.group(1)
+              and "font: 12px var(--mono)" in _panel60.group(1),
+              "no grouped panel-control rule")
+        _tbar60 = _re.search(
+            r"#toolbar a, #toolbar button, #map-look, #trex-layer\s*\{([^}]*)\}",
+            _map)
+        check("toolbar controls share one grouped rule",
+              _tbar60 is not None
+              and "background: var(--panel2)" in _tbar60.group(1)
+              and "border-radius: var(--radius-sm)" in _tbar60.group(1)
+              and "font: 600 13px/1 var(--sans)" in _tbar60.group(1),
+              "no grouped toolbar-control rule")
+        check("panel controls keep their own padding (not flattened)",
+              "padding: 6px 8px" in _map and "padding: 6px 10px" in _map,
+              "panel paddings flattened")
+        check("map has a coarse-pointer 44px touch rule",
+              _re.search(r"@media\s*\(pointer:\s*coarse\)\s*\{[\s\S]*?min-height:\s*44px", _map) is not None,
+              "no coarse-pointer rule in map.html")
+        # 60f. Shadows (item 44): one menu shadow and one modal
+        # shadow, as tokens, used by the nav menu, the modal and
+        # the map slide-out. (The ui.html half lands after item 43
+        # finishes — it owns the header/nav.)
+        _root60m = _re.search(r":root\s*\{([^}]*)\}", _map)
+        check("map defines the shadow tokens and the slide-out uses the menu shadow",
+              _root60m is not None
+              and "--shadow-menu:" in _root60m.group(1)
+              and "--shadow-modal:" in _root60m.group(1)
+              and _re.search(r"#side-panel\s*\{[^}]*box-shadow:\s*var\(--shadow-menu\)", _map) is not None,
+              "map shadow tokens or slide-out shadow missing")
+        check("ui defines the shadow tokens and the nav menu + modal use them",
+              _root60u is not None
+              and "--shadow-menu:" in _root60u.group(1)
+              and "--shadow-modal:" in _root60u.group(1)
+              and "var(--shadow-menu)" in _htext
+              and "var(--shadow-modal)" in _htext,
+              "ui shadow tokens or nav/modal shadow missing")
+        check("no literal shadow values in any box-shadow declaration",
+              not _re.search(r"box-shadow:\s*0 (20px 60px|8px 24px)", _htext)
+              and not _re.search(r"box-shadow:\s*0 (20px 60px|8px 24px)", _map),
+              "a literal shadow value remains in a box-shadow")
+        # 60d. Type scale (item 44): one scale, 11/12/13/14/16/18/
+        # 22/26px, as tokens; no off-scale sizes in either page.
+        # Hierarchy checked: the library h2 (24px) stays above the
+        # tile h2 (17px) after migration (22 vs 18), and the h3s
+        # (15px) stay below the tile h2 (16 vs 18).
+        check("ui defines the text tokens",
+              _root60u is not None
+              and "--text-xs:" in _root60u.group(1)
+              and "--text-sm:" in _root60u.group(1)
+              and "--text-md:" in _root60u.group(1)
+              and "--text-base:" in _root60u.group(1)
+              and "--text-lg:" in _root60u.group(1)
+              and "--text-xl:" in _root60u.group(1)
+              and "--text-2xl:" in _root60u.group(1)
+              and "--text-3xl:" in _root60u.group(1),
+              "text tokens missing from ui.html :root")
+        check("ui has no off-scale font sizes (10/15/17/19/21/24/25/28px)",
+              not _re.search(r"font-size:\s*(10|15|17|19|21|24|25|28)px", _htext)
+              and not _re.search(r"font:\s*(?:600\s+)?(10|15|17|19|21|24|25|28)px", _htext),
+              "an off-scale font size remains in ui.html")
+        check("map has no off-scale font sizes",
+              not _re.search(r"font-size:\s*(10|15|17|19|21|24|25|28)px", _map)
+              and not _re.search(r"font:\s*(?:600\s+)?(10|15|17|19|21|24|25|28)px", _map),
+              "an off-scale font size remains in map.html")
+        # 60h. Empty states (item 44): one shared .empty-state
+        # class per page. The map's five panel status rules stop
+        # repeating the same three declarations, and ui.html's
+        # .empty is renamed to .empty-state. (The settings/radio
+        # summaries and the readiness rows keep their own classes
+        # — they are already styled for their context. The map
+        # status line keeps its own rule for the same reason.)
+        check("map defines .empty-state and the five panel status lines use it",
+              ".empty-state {" in _map
+              and 'id="rep-empty" class="empty-state"' in _map
+              and 'id="aircraft-status" class="empty-state"' in _map
+              and 'id="aircraft-empty" class="empty-state"' in _map
+              and 'id="drones-status" class="empty-state"' in _map
+              and 'id="drones-empty" class="empty-state"' in _map,
+              "map .empty-state missing or not applied")
+        check("map panel status rules no longer repeat the shared declarations",
+              not _re.search(r"#(rep-empty|aircraft-status|aircraft-empty|drones-status|drones-empty)\s*\{[^}]*font-size:", _map),
+              "a panel status rule still sets its own font-size")
+        check("ui defines .empty-state (renamed from .empty) and uses it",
+              ".empty-state {" in _htext
+              and 'empty-state">Bookmark' in _htext
+              and 'empty-state">No saved locations' in _htext
+              and ".empty {" not in _htext,
+              "ui .empty-state missing or .empty not renamed")
+        check("empty-state values follow each page's type system (corrected spec)",
+              _re.search(r"\.empty-state\s*\{[^}]*font-size:\s*var\(--text-sm\)[^}]*line-height:\s*1\.5", _map) is not None
+              and _re.search(r"\.empty-state\s*\{[^}]*font-size:\s*var\(--text-md\)[^}]*line-height:\s*1\.6", _htext) is not None,
+              "empty-state values do not match the per-page spec")
 
         server.shutdown()
     finally:

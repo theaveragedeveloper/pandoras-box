@@ -10,7 +10,7 @@ a different browser, and a laptop restart — and like pins they are
 localhost-only: the family's marked resources are private, never
 shared to hotspot clients.
 
-Drawing format: {id, kind, type, label, geometry, created, updated}.
+Drawing format: {id, kind, type, label, note, geometry, created, updated}.
 ``geometry`` depends on the kind:
 - marker: {"lat": float, "lon": float}
 - line: {"points": [[lat, lon], ...]} — at least 2 points
@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS drawings (
     kind TEXT NOT NULL,
     type TEXT NOT NULL,
     label TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
     geometry TEXT NOT NULL DEFAULT '{}',
     created TEXT NOT NULL DEFAULT '',
     updated TEXT NOT NULL DEFAULT ''
@@ -56,6 +57,9 @@ MAX_RADIUS_M = 100000
 
 def _valid_latlon(lat, lon):
     """Finite lat/lon in range (mirrors pins.valid_pin)."""
+    # A JSON boolean is not a number (float(True) is 1.0).
+    if isinstance(lat, bool) or isinstance(lon, bool):
+        return False
     try:
         lat = float(lat)
         lon = float(lon)
@@ -89,6 +93,8 @@ def valid_geometry(kind, geometry):
             return False
         return all(_valid_point(p) for p in points)
     if kind == "circle":
+        if isinstance(geometry.get("radius_m"), bool):
+            return False
         try:
             radius = float(geometry.get("radius_m"))
         except (TypeError, ValueError):
@@ -124,6 +130,10 @@ def valid_drawing(drawing):
     label = drawing.get("label")
     if label is not None and not isinstance(label, str):
         return False
+    # Note (2026-11-28, item 23): optional free text, like the label.
+    note = drawing.get("note")
+    if note is not None and not isinstance(note, str):
+        return False
     return valid_geometry(drawing.get("kind"), drawing.get("geometry"))
 
 
@@ -147,6 +157,8 @@ def clean_drawing(drawing):
         "kind": kind,
         "type": drawing["type"],
         "label": str(drawing.get("label") or "").strip()[:200],
+        # Note: trimmed and capped at 500 chars, like the label at 200.
+        "note": str(drawing.get("note") or "").strip()[:500],
         "geometry": clean_geometry,
     }
 
@@ -167,6 +179,13 @@ class DrawingStore:
         conn = sqlite3.connect(self.db_path)
         conn.row_factory = sqlite3.Row
         conn.executescript(SCHEMA)
+        # Migration (2026-11-28, item 23): a database created
+        # before the note column existed gains it here, so old
+        # drawings keep working and read an empty note.
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(drawings)")]
+        if "note" not in cols:
+            conn.execute("ALTER TABLE drawings ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+            conn.commit()
         return conn
 
     def list_drawings(self):
@@ -185,6 +204,7 @@ class DrawingStore:
                     "kind": r["kind"],
                     "type": r["type"],
                     "label": r["label"],
+                    "note": r["note"],
                     "geometry": json.loads(r["geometry"]),
                     "created": r["created"],
                 } for r in rows]
@@ -214,9 +234,10 @@ class DrawingStore:
                     raise ValueError(
                         f"A drawing with id {_short_id(clean['id'])} already exists.")
                 conn.execute(
-                    "INSERT INTO drawings (id, kind, type, label, geometry, created, updated)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO drawings (id, kind, type, label, note, geometry, created, updated)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     (clean["id"], clean["kind"], clean["type"], clean["label"],
+                     clean["note"],
                      json.dumps(clean["geometry"], sort_keys=True),
                      today, today),
                 )
@@ -242,9 +263,10 @@ class DrawingStore:
                     raise ValueError(
                         f"No drawing with id {_short_id(clean['id'])}.")
                 conn.execute(
-                    "UPDATE drawings SET kind=?, type=?, label=?, geometry=?, updated=?"
+                    "UPDATE drawings SET kind=?, type=?, label=?, note=?, geometry=?, updated=?"
                     " WHERE id=?",
                     (clean["kind"], clean["type"], clean["label"],
+                     clean["note"],
                      json.dumps(clean["geometry"], sort_keys=True),
                      date.today().isoformat(), clean["id"]),
                 )

@@ -16,22 +16,52 @@
     --dur-normal: 150ms;
     --dur-slow: 250ms;
     --dur-enter: 200ms;
+    --dur-exit: 150ms;
     --ease-standard: cubic-bezier(0.2,0,0,1);
     --ease-enter: cubic-bezier(0,0,0.2,1);
+    --ease-exit: cubic-bezier(0.4,0,1,1);
     --ease-emph-enter: cubic-bezier(0.05,0.7,0.1,1);
     --accent: #AAB8ED;
+    --accent-soft: #C2CCF7;
+    --on-accent: #101820;
+    --accent-dim: rgba(170,184,237,.35);
+    --accent-tint: color-mix(in srgb, var(--accent) 17%, transparent);
     --bg: #10141D;
     --canvas: #111726;
     --panel: #171E2B;
     --panel2: #1E2736;
     --line: #2C384A;
+    --line2: #405066;
     --text: #EDF0F7;
     --muted: #C1CADC;
-    --faint: #9BA9C0;
+    --muted2: #9BA9C0;
+    --green: #55D5A1;
     --danger: #E53935;
+    --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --shadow-menu: 0 8px 24px rgba(0,0,0,.35);
+    --shadow-modal: 0 20px 60px rgba(0,0,0,.5);
+    --text-xs: 11px;
+    --text-sm: 12px;
+    --text-md: 13px;
+    --text-base: 14px;
+    --text-lg: 16px;
+    --text-xl: 18px;
+    --text-2xl: 22px;
+    --text-3xl: 26px;
+    --pin-on-light: #4A5FC1;
+    --panel-overlay: rgba(13,17,23,.97);
+    --tab-line: rgba(255,255,255,.12);
+    --hairline: rgba(255,255,255,.06);
+    --hover-wash: rgba(255,255,255,.05);
+    --off: #555;
   }
   @keyframes fadeUp { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
   html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   #map { position: absolute; top: 0; bottom: 0; width: 100%; }
   /* MapLibre controls restyled to the app's tokens: dark surface, 1px
      border, sharp corners — the default light-grey rounded controls are
@@ -39,7 +69,7 @@
   .maplibregl-ctrl-group {
     background: rgba(23,30,43,.92) !important;
     border: 1px solid #2C384A;
-    border-radius: 6px !important;
+    border-radius: var(--radius-sm) !important;
     box-shadow: none !important;
     overflow: hidden;
   }
@@ -60,63 +90,72 @@
     position: absolute; top: 10px; left: 10px; right: 52px; z-index: 2;
     pointer-events: none;
   }
+  /* Toolbar (2026-11-30, item 43): one line — it wrapped to two
+     rows when the draw tools were open or the viewport was narrow.
+     It scrolls horizontally instead; the scrollbar is hidden so
+     it stays clean. The selects inside are native popups, so the
+     scroll does not clip any dropdown. */
   #toolbar {
-    display: flex; gap: 6px; align-items: center; flex-wrap: wrap; width: fit-content; max-width: 100%;
-    background: var(--panel); border: 1px solid var(--line); border-radius: 11px; padding: 6px;
+    display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; width: fit-content; max-width: 100%;
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 6px;
     font-family: ui-monospace, Menlo, Consolas, monospace;
   }
+  #toolbar::-webkit-scrollbar { display: none; }
   #toolbar a, #toolbar button, #goto, #status, #basemap-status, #zoom-status { pointer-events: auto; }
-  #toolbar a, #toolbar button {
+  /* Shared toolbar controls (item 44): the toolbar buttons and
+     the map-look/ATAK selects repeat the same five declarations;
+     one rule, same look. The panel controls have their own group
+     (a darker background) below. */
+  #toolbar a, #toolbar button, #map-look, #trex-layer {
     background: var(--panel2); color: var(--text);
-    border: 1px solid var(--line); border-radius: 6px;
-    font: 600 13px/1 Inter, system-ui, sans-serif;
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
+    font: 600 13px/1 var(--sans);
+  }
+  #toolbar a, #toolbar button {
     padding: 8px 11px; cursor: pointer; text-decoration: none;
     transition: background var(--dur-normal) var(--ease-standard), border-color var(--dur-normal) var(--ease-standard), color var(--dur-normal) var(--ease-standard), transform var(--dur-fast) var(--ease-standard);
   }
   #toolbar a:hover, #toolbar button:hover { border-color: var(--accent); color: var(--accent); }
   #toolbar.map-unavailable > :not(#map-home) { display: none; }
   #toolbar a:active, #toolbar button:active { transform: scale(0.97); }
-  /* Map look (2026-11-24): one control for the map style, Dark the
+  /* Map look (2026-11-24): one control for the map style, Light the
      main map. The ATAK area picker only shows for the ATAK style. */
   .tb-group {
     display: inline-flex; align-items: center; gap: 6px;
     pointer-events: auto;
   }
   #map-look, #trex-layer {
-    background: var(--panel2); color: var(--text);
-    border: 1px solid var(--line); border-radius: 6px;
-    font: 600 13px/1 Inter, system-ui, sans-serif;
     padding: 8px 6px; cursor: pointer; pointer-events: auto;
   }
-  #map-look:focus, #trex-layer:focus { border-color: var(--accent); outline: none; }
+  #map-look:focus, #trex-layer:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-tint); }
   /* Zoom + coverage status: one plain line under the toolbar, so the
      owner can see why the map stops zooming or what a layer covers. */
   #zoom-status {
     width: fit-content; max-width: min(560px, 100%); margin-top: 8px;
     background: var(--panel); color: var(--muted);
-    border: 1px solid var(--line); border-radius: 8px;
+    border: 1px solid var(--line); border-radius: var(--radius-md);
     font: 12px/1.4 system-ui, sans-serif; padding: 6px 10px;
     pointer-events: auto;
   }
-  #toolbar button.active { background: var(--accent); color: #111726; border-color: var(--accent); }
+  #toolbar button.active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
   .tb-label {
-    color: #C1CADC; font: 12px/1 ui-monospace, Menlo, Consolas, monospace;
+    color: var(--muted); font: 12px/1 ui-monospace, Menlo, Consolas, monospace;
     letter-spacing: 1px; text-transform: uppercase; padding: 0 2px 0 6px;
   }
   #map-search { display: flex; gap: 6px; max-width: 100%; }
   #goto {
     background: var(--canvas); color: var(--text);
-    border: 1px solid var(--line); border-radius: 6px;
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
     font: 13px/1 ui-monospace, Menlo, Consolas, monospace;
     padding: 8px 10px; width: 230px; min-width: 0; outline: none;
     transition: border-color var(--dur-normal) var(--ease-standard), box-shadow var(--dur-normal) var(--ease-standard);
   }
-  #goto::placeholder { color: #C1CADC; }
-  #goto:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(170,184,237,.18); }
+  #goto::placeholder { color: var(--muted); }
+  #goto:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-tint); }
   #status, #basemap-status {
     width: fit-content; max-width: min(420px, 100%); margin-top: 8px;
     background: var(--panel); color: var(--accent);
-    border: 1px solid var(--line); border-radius: 8px;
+    border: 1px solid var(--line); border-radius: var(--radius-md);
     font: 13px/1.4 system-ui, sans-serif; padding: 8px 10px;
     overflow-wrap: anywhere;
     animation: fadeUp var(--dur-enter) var(--ease-enter) both;
@@ -124,96 +163,135 @@
   #status { display: none; }
   #status a { color: var(--accent); }
   /* -- pins ----------------------------------------------------------- */
-  #pins {
-    position: absolute; left: 10px; bottom: 12px; z-index: 2;
-    background: rgba(13, 17, 23, 0.94); color: #EDF0F7;
-    border: 1px solid #2C384A; border-radius: 12px;
+  /* -- slide-out panel menu (2026-11-28, item 21) -------------- */
+  /* Saved Pins, Drawn items, Repeaters and Directions live in
+     one slide-out menu on the right. Closed, it is fully
+     off-canvas (translateX(100%)) so it takes NO space and the
+     map is full-width; a tab bar picks which panel shows, and
+     only the selected panel is visible at a time. The per-panel
+     Hide/Show toggles are gone — the tab selector replaces
+     them. */
+  #side-panel {
+    position: absolute; top: 0; right: 0; bottom: 0; z-index: 3;
+    width: 340px; max-width: calc(100% - 20px);
+    background: var(--panel-overlay); color: var(--text);
+    border-left: 1px solid var(--line);
+    box-shadow: var(--shadow-menu);
     font-family: ui-monospace, Menlo, Consolas, monospace;
-    width: 320px; max-width: calc(100% - 20px);
-    display: none;
-    animation: fadeUp var(--dur-enter) var(--ease-enter) both;
+    display: flex; flex-direction: column;
+    transform: translateX(100%);
+    transition: transform .2s ease;
+    pointer-events: auto;
   }
-  #pins h3, #directions-panel h3 {
-    margin: 0; padding: 9px 12px; font-size: 11px; letter-spacing: 2px;
+  #side-panel.open { transform: translateX(0); }
+  #side-tabs {
+    display: flex; gap: 2px; padding: 6px 6px 0;
+    border-bottom: 1px solid var(--tab-line);
+    flex: none;
+  }
+  #side-tabs button {
+    flex: 1; background: none; border: none; color: var(--muted);
+    cursor: pointer; padding: 8px 2px;
+    font: 11px ui-monospace, Menlo, Consolas, monospace;
+    letter-spacing: 1px; border-bottom: 2px solid transparent;
+  }
+  #side-tabs button:hover { color: var(--accent); }
+  #side-tabs button[aria-selected="true"] {
+    color: var(--accent); border-bottom-color: var(--accent);
+  }
+  #side-panel .side-page {
+    display: none; flex: 1; overflow-y: auto; padding: 0 12px 12px;
+  }
+  #side-panel .side-page.active { display: block; }
+  /* The five panels, now pages inside the slide-out: no absolute
+     positioning, no fixed width — the slide-out sizes them. */
+  #pins, #directions-panel, #drawings, #repeaters, #aircraft, #drones {
+    position: static; width: auto; max-width: none;
+    background: none; border: none; border-radius: 0;
+    margin-top: 0; animation: none;
+  }
+  #pins h3, #directions-panel h3, #drawings h3, #repeaters h3, #aircraft h3, #drones h3 {
+    margin: 0; padding: 9px 0; font-size: 11px; letter-spacing: 2px;
     text-transform: uppercase; color: var(--accent);
-    border-bottom: 1px solid rgba(255,255,255,.12);
+    border-bottom: 1px solid var(--tab-line);
     display: flex; justify-content: space-between; align-items: center;
   }
-  #pins h3 button, #directions-panel h3 button {
-    background: none; border: none; color: #C1CADC; cursor: pointer;
+  #pins h3 button, #directions-panel h3 button, #aircraft h3 button, #drones h3 button {
+    background: none; border: none; color: var(--muted); cursor: pointer;
     font: 11px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 1px;
   }
-  #pins h3 button:hover, #directions-panel h3 button:hover { color: var(--accent); }
-  /* Directions is its own panel (2026-11-24), separate from Saved
-     Pins, bottom-right so the two panels never overlap. */
-  #directions-panel {
-    position: absolute; right: 10px; bottom: 12px; z-index: 2;
-    background: rgba(13, 17, 23, 0.94); color: #EDF0F7;
-    border: 1px solid #2C384A; border-radius: 12px;
-    font-family: ui-monospace, Menlo, Consolas, monospace;
-    width: 320px; max-width: calc(100% - 20px);
-    animation: fadeUp var(--dur-enter) var(--ease-enter) both;
-  }
-  #directions-panel.collapsed #directions { display: none; }
-  /* Saved Pins hides separately from Directions, same pattern:
-     the toggle collapses just the pin list (the header, with the
-     toggle itself, stays visible so it can be shown again). */
-  #pins.collapsed #pinlist { display: none; }
-  /* Narrow viewports (under ~660px): the two bottom panels are each
-     320px wide, so side by side they would overlap. Stack them —
-     directions at the bottom (capped so it cannot grow into the
-     pins panel), pins above it. */
+  #pins h3 button:hover, #directions-panel h3 button:hover, #aircraft h3 button:hover, #drones h3 button:hover { color: var(--accent); }
+  /* Narrow viewports (under ~660px): the slide-out takes the
+     full width so the panels stay usable. */
   @media (max-width: 680px) {
-    #pins, #directions-panel { left: 10px; right: 10px; width: auto; }
-    #directions-panel { bottom: 12px; max-height: 280px; overflow-y: auto; }
-    #pins { bottom: 300px; }
+    #side-panel { width: 100%; max-width: 100%; }
   }
   #pinlist { max-height: 180px; overflow-y: auto; }
   .pinrow {
     display: flex; align-items: center; gap: 8px;
     padding: 8px 12px; font-size: 13px; cursor: pointer;
-    border-bottom: 1px solid rgba(255,255,255,.06);
+    border-bottom: 1px solid var(--hairline);
     transition: background var(--dur-normal) var(--ease-standard);
   }
-  .pinrow:hover { background: rgba(255,255,255,.05); }
+  .pinrow:hover { background: var(--hover-wash); }
   .pinrow .coords { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pinrow button.coords { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-  .pinrow .del { color: #C1CADC; background: none; border: none; cursor: pointer; font-size: 14px; padding: 0 2px; }
-  .pinrow .del:hover { color: #E53935; }
+  .pinrow .del { color: var(--muted); background: none; border: none; cursor: pointer; font-size: 14px; padding: 0 2px; }
+  .pinrow .del:hover { color: var(--danger); }
   .mkpin {
     width: 14px; height: 14px; border-radius: 50%;
-    background: var(--accent); border: 2px solid #111726;
-    box-shadow: 0 0 0 2px var(--accent); cursor: pointer;
+    /* Deepened (2026-11-28, item 20): the old var(--accent)
+       #AAB8ED was 1.54:1 on the Light main map. #4A5FC1 is
+       4.48:1 on light and 3.49:1 on dark. */
+    background: var(--pin-on-light); border: 2px solid var(--canvas);
+    box-shadow: 0 0 0 2px var(--pin-on-light); cursor: pointer;
   }
   /* -- directions: straight-line distance + bearing to a saved house -- */
   #directions {
     padding: 9px 12px 12px;
   }
   #directions label {
-    display: block; font-size: 12px; color: #C1CADC; margin: 0 0 6px;
+    display: block; font-size: 12px; color: var(--muted); margin: 0 0 6px;
+  }
+  /* Shared panel controls (item 44): the slide-out panels repeat
+     the same five declarations; one rule, same look. The toolbar
+     keeps its own (lighter) background — it sits on the map, not
+     in a panel — and gets its group after item 43 lands. */
+  #directions select, #directions input[type="text"],
+  #directions .dir-actions button,
+  .draw-io button, .draw-import-label,
+  #draw-form input[type="text"], #draw-form select, #draw-form textarea {
+    background: var(--panel); color: var(--text);
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
+    font: 12px var(--mono);
+  }
+  /* Touch (item 44): on touch-primary devices the map controls
+     get the same 44px touch target as the main app's controls. */
+  @media (pointer: coarse) {
+    #toolbar a, #toolbar button, #map-look, #trex-layer,
+    #directions select, #directions input[type="text"],
+    #directions .dir-actions button, .draw-io button, .draw-import-label,
+    #draw-form input[type="text"], #draw-form select, #draw-form textarea,
+    #side-tabs button { min-height: 44px; }
   }
   #directions select, #directions input[type="text"] {
     width: 100%; box-sizing: border-box; margin-top: 3px;
-    background: #171E2B; color: #EDF0F7; border: 1px solid #2C384A;
-    border-radius: 6px; padding: 6px 8px;
-    font: 12px ui-monospace, Menlo, Consolas, monospace;
+    padding: 6px 8px;
   }
   #directions select:focus, #directions input[type="text"]:focus {
-    border-color: var(--accent); outline: none;
+    border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-tint);
   }
   #directions .dir-actions { display: flex; gap: 8px; margin: 2px 0 6px; }
   #directions .dir-actions button {
-    background: #171E2B; color: #EDF0F7; border: 1px solid #2C384A;
-    border-radius: 6px; padding: 6px 10px; cursor: pointer;
-    font: 12px ui-monospace, Menlo, Consolas, monospace;
+    padding: 6px 10px; cursor: pointer;
   }
   #directions .dir-actions button:hover { border-color: var(--accent); }
   #directions .dir-actions button:disabled { opacity: .45; cursor: default; }
-  #dir-status { margin: 0; font-size: 12px; line-height: 1.5; color: #EDF0F7; }
+  #dir-status { margin: 0; font-size: 12px; line-height: 1.5; color: var(--text); }
   #dir-status:empty { display: none; }
-  #dir-turns { margin: 8px 0 0; padding-left: 20px; font-size: 12px; line-height: 1.6; color: #EDF0F7; }
+  #dir-turns { margin: 8px 0 0; padding-left: 20px; font-size: 12px; line-height: 1.6; color: var(--text); }
   #dir-turns:empty { display: none; }
-  #dir-turns .dist { color: #C1CADC; }
+  #dir-turns .dist { color: var(--muted); }
   /* -- drawings: grid-down planning marks -------------------------- */
   /* The drawings panel lives in the map HUD (top-left, under the
      toolbar and status lines) so it never collides with the
@@ -221,56 +299,38 @@
      normal HUD child: pointer-events auto, same 320px panel look.
      On paper it is hidden with the rest of the HUD — but the drawn
      shapes are map layers, so they still print on the map itself. */
-  #drawings {
-    pointer-events: auto;
-    background: rgba(13, 17, 23, 0.94); color: #EDF0F7;
-    border: 1px solid #2C384A; border-radius: 12px;
-    font-family: ui-monospace, Menlo, Consolas, monospace;
-    width: 320px; max-width: calc(100% - 20px);
-    margin-top: 8px;
-    animation: fadeUp var(--dur-enter) var(--ease-enter) both;
+  /* Drawings panel: the container and header now come from the
+     shared slide-out rules above. */
+  #drawings-body { padding: 9px 0 0; }
+  /* Import/export (item 23): GeoJSON download and upload. */
+  .draw-io { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .draw-io button, .draw-import-label {
+    padding: 6px 10px; cursor: pointer;
   }
-  #drawings h3 {
-    margin: 0; padding: 9px 12px; font-size: 11px; letter-spacing: 2px;
-    text-transform: uppercase; color: var(--accent);
-    border-bottom: 1px solid rgba(255,255,255,.12);
-    display: flex; justify-content: space-between; align-items: center;
-  }
-  #drawings h3 button {
-    background: none; border: none; color: #C1CADC; cursor: pointer;
-    font: 11px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 1px;
-  }
-  #drawings h3 button:hover { color: var(--accent); }
-  #drawings.collapsed #drawings-body { display: none; }
-  #drawings-body { padding: 9px 12px 12px; }
-  /* Type filters: one chip per resource type. A hidden type is
-     dimmed and its items leave the map; the list keeps them, so
-     the toggle is reversible at a glance. */
+  .draw-io button:hover, .draw-import-label:hover { border-color: var(--accent); }
   #draw-type-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
   .draw-type-chip {
-    background: #171E2B; color: #EDF0F7; border: 1px solid #2C384A;
-    border-radius: 12px; padding: 4px 8px; cursor: pointer;
+    background: var(--panel); color: var(--text); border: 1px solid var(--line);
+    border-radius: var(--radius-lg); padding: 4px 8px; cursor: pointer;
     font: 11px ui-monospace, Menlo, Consolas, monospace;
     display: inline-flex; align-items: center; gap: 5px;
   }
   .draw-type-chip .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
   .draw-type-chip.off { opacity: .45; }
-  .draw-type-chip.off .dot { background: #555 !important; }
+  .draw-type-chip.off .dot { background: var(--off) !important; }
   /* The label/type form: shown while a shape is pending (or being
      edited); hidden otherwise. */
   #draw-form { margin-bottom: 8px; }
-  #draw-form label { display: block; font-size: 12px; color: #C1CADC; margin: 0 0 6px; }
-  #draw-form input[type="text"], #draw-form select {
+  #draw-form label { display: block; font-size: 12px; color: var(--muted); margin: 0 0 6px; }
+  #draw-form input[type="text"], #draw-form select, #draw-form textarea {
     width: 100%; box-sizing: border-box; margin-top: 3px;
-    background: #171E2B; color: #EDF0F7; border: 1px solid #2C384A;
-    border-radius: 6px; padding: 6px 8px;
-    font: 12px ui-monospace, Menlo, Consolas, monospace;
+    padding: 6px 8px;
   }
-  #draw-form input[type="text"]:focus, #draw-form select:focus { border-color: var(--accent); outline: none; }
+  #draw-form input[type="text"]:focus, #draw-form select:focus, #draw-form textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-tint); }
   #draw-form .draw-form-actions { display: flex; gap: 8px; margin-top: 2px; }
   #draw-form .draw-form-actions button {
-    background: #171E2B; color: #EDF0F7; border: 1px solid #2C384A;
-    border-radius: 6px; padding: 6px 10px; cursor: pointer;
+    background: var(--panel); color: var(--text); border: 1px solid var(--line);
+    border-radius: var(--radius-sm); padding: 6px 10px; cursor: pointer;
     font: 12px ui-monospace, Menlo, Consolas, monospace;
   }
   #draw-form .draw-form-actions button:hover { border-color: var(--accent); }
@@ -278,21 +338,27 @@
   .drawrow {
     display: flex; align-items: center; gap: 8px;
     padding: 8px 0; font-size: 13px;
-    border-bottom: 1px solid rgba(255,255,255,.06);
+    border-bottom: 1px solid var(--hairline);
   }
   .drawrow .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .drawrow .draw-info-wrap { flex: 1; min-width: 0; }
   .drawrow .draw-info {
-    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer;
   }
-  .drawrow .draw-info .draw-type { color: #C1CADC; font-size: 11px; }
+  .drawrow .draw-info .draw-type { color: var(--muted); font-size: 11px; }
+  /* The note (item 23): a second line under the label, dimmed. */
+  .drawrow .draw-note {
+    display: block; font-size: 11px; color: var(--muted);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
   .drawrow button.draw-edit, .drawrow button.draw-del {
-    background: none; border: none; color: #C1CADC; cursor: pointer;
+    background: none; border: none; color: var(--muted); cursor: pointer;
     font: 12px ui-monospace, Menlo, Consolas, monospace; padding: 0 2px;
   }
   .drawrow button.draw-edit:hover { color: var(--accent); }
-  .drawrow button.draw-del:hover { color: #E53935; }
-  #draw-empty { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: #C1CADC; }
+  .drawrow button.draw-del:hover { color: var(--danger); }
+  #draw-empty { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
   /* -- repeaters: ham/GMRS + public MeshCore ---------------------- */
   /* Same 320px HUD panel look as drawings, under it in the HUD.
      Unlike pins/drawings/directions this panel is NOT localhost-
@@ -300,48 +366,59 @@
      (hotspot) client keeps the panel and the layer. The list
      reuses the drawings chip/row classes, so no second set of
      list styles. */
-  #repeaters {
-    pointer-events: auto;
-    background: rgba(13, 17, 23, 0.94); color: #EDF0F7;
-    border: 1px solid #2C384A; border-radius: 12px;
-    font-family: ui-monospace, Menlo, Consolas, monospace;
-    width: 320px; max-width: calc(100% - 20px);
-    margin-top: 8px;
-    animation: fadeUp var(--dur-enter) var(--ease-enter) both;
-  }
-  #repeaters h3 {
-    margin: 0; padding: 9px 12px; font-size: 11px; letter-spacing: 2px;
-    text-transform: uppercase; color: var(--accent);
-    border-bottom: 1px solid rgba(255,255,255,.12);
-    display: flex; justify-content: space-between; align-items: center;
-  }
-  #repeaters h3 button {
-    background: none; border: none; color: #C1CADC; cursor: pointer;
-    font: 11px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 1px;
-  }
-  #repeaters h3 button:hover { color: var(--accent); }
-  #repeaters.collapsed #repeaters-body { display: none; }
-  #repeaters-body { padding: 9px 12px 12px; }
+  /* Repeaters panel: the container and header now come from the
+     shared slide-out rules above. */
+  #repeaters-body { padding: 9px 0 0; }
   #rep-type-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
   #rep-list { max-height: 180px; overflow-y: auto; }
-  #rep-empty { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: #C1CADC; }
-  #rep-foot { margin: 8px 0 0; font-size: 11px; line-height: 1.5; color: #C1CADC; }
+  /* Empty/error state (item 44): one shared class for the panel
+     status lines, so they stop repeating the same three
+     declarations. The font is inherited from the panel (mono). */
+  .empty-state { color: var(--muted); font-size: var(--text-sm); line-height: 1.5; }
+  #rep-empty { margin: 4px 0 0; }
+  #rep-foot { margin: 8px 0 0; font-size: 11px; line-height: 1.5; color: var(--muted); }
+  /* -- aircraft: live ADS-B (bug-log item 37) ---------------------- */
+  /* Same 320px HUD panel look as repeaters. Like repeaters this
+     panel is NOT localhost-only: aircraft announce themselves on
+     1090 MHz, so a shared (hotspot) client keeps the panel and
+     the layer. The list reuses the drawings row classes. The
+     markers are triangles (not circles) so a live aircraft reads
+     differently from a static repeater dot, and they rotate to
+     the heading. */
+  #aircraft-body { padding: 9px 0 0; }
+  #aircraft-status { margin: 0 0 8px; }
+  #aircraft-list { max-height: 180px; overflow-y: auto; }
+  #aircraft-empty { margin: 4px 0 0; }
+  #aircraft-foot { margin: 8px 0 0; font-size: 11px; line-height: 1.5; color: var(--muted); }
+  /* -- drones: live Remote ID (bug-log item 38) ------------------- */
+  /* Same 320px HUD panel look as aircraft. Like aircraft this
+     panel is NOT localhost-only: drones announce themselves over
+     Bluetooth Remote ID, so a shared (hotspot) client keeps the
+     panel and the layer. The list reuses the drawings row
+     classes. The markers are diamonds (not triangles, not
+     circles) so a live drone reads differently from both a live
+     aircraft and a static repeater dot. */
+  #drones-body { padding: 9px 0 0; }
+  #drones-status { margin: 0 0 8px; }
+  #drones-list { max-height: 180px; overflow-y: auto; }
+  #drones-empty { margin: 4px 0 0; }
+  #drones-foot { margin: 8px 0 0; font-size: 11px; line-height: 1.5; color: var(--muted); }
   /* Detail card (MapLibre popup): same dark panel look as the HUD,
      so the card never renders as a white box on the dark map. */
   .maplibregl-popup-content {
-    background: rgba(13, 17, 23, 0.96); color: #EDF0F7;
-    border: 1px solid #2C384A; border-radius: 12px;
+    background: var(--panel-overlay); color: var(--text);
+    border: 1px solid var(--line); border-radius: var(--radius-lg);
     font-family: ui-monospace, Menlo, Consolas, monospace;
   }
-  .maplibregl-popup-close-button { color: #C1CADC; }
+  .maplibregl-popup-close-button { color: var(--muted); }
   .rep-card { font-size: 12px; line-height: 1.6; }
   .rep-card h4 { margin: 0 0 4px; font-size: 13px; color: var(--accent); }
   .rep-card a { color: var(--accent); }
   .rep-card .rep-key { word-break: break-all; }
-  .rep-card .rep-note { color: #C1CADC; }
+  .rep-card .rep-note { color: var(--muted); }
   .rep-card button.rep-copy {
-    background: #171E2B; color: #EDF0F7; border: 1px solid #2C384A;
-    border-radius: 6px; padding: 2px 8px; cursor: pointer;
+    background: var(--panel); color: var(--text); border: 1px solid var(--line);
+    border-radius: var(--radius-sm); padding: 2px 8px; cursor: pointer;
     font: 11px ui-monospace, Menlo, Consolas, monospace;
   }
   .rep-card button.rep-copy:hover { border-color: var(--accent); }
@@ -372,7 +449,16 @@
     /* Navigation chrome and interactive controls make no sense on paper. */
     #map-hud, .maplibregl-ctrl-group, .maplibregl-ctrl-attrib,
     #pins h3 button, #directions-panel h3 button, .pinrow .del,
-    #directions label, #directions .dir-actions { display: none !important; }
+    #directions label, #directions .dir-actions, #side-tabs { display: none !important; }
+    /* The slide-out becomes a plain static block on paper (its
+       off-canvas transform would hide the panels); drawings,
+       repeaters and aircraft never print. */
+    #side-panel {
+      position: static !important; transform: none !important;
+      width: 100% !important; max-width: none;
+      border: none !important; background: #fff !important; color: #000;
+    }
+    #drawings, #repeaters, #aircraft, #drones { display: none !important; }
     #map { position: static !important; height: 58vh; width: 100%; }
     /* Stretch the rendered canvas to fill the print box: the canvas
        keeps its on-screen pixel size through the print, so without
@@ -395,14 +481,11 @@
        on-screen "type both addresses" hint, which is noise on paper. */
     #dir-status { display: none; }
     #directions-panel.has-directions #dir-status { display: block; }
-    /* A collapsed panel still prints its route: the screen collapse
-       hides #directions, but on paper the route is the point. */
-    #directions-panel.collapsed #directions { display: block; }
-    #pins.collapsed #pinlist { display: block; }
     #dir-turns .dist { color: #333; }
-    body[data-print="map"] #pins, body[data-print="map"] #directions-panel,
-    body[data-print="directions"] :is(#map, #pins, #directions-panel > h3) { display: none !important; }
+    body[data-print="map"] #side-panel, body[data-print="map"] #pins, body[data-print="map"] #directions-panel,
+    body[data-print="directions"] :is(#map, #pins, #drawings, #repeaters, #directions-panel > h3) { display: none !important; }
     body[data-print="directions"] { page: directions; }
+    body[data-print="directions"] #side-panel { border: 0; padding: 0; margin: 0; max-height: none; overflow: visible; }
     body[data-print="directions"] #directions-panel { border: 0; padding: 0; margin: 0; max-height: none; overflow: visible; }
     body[data-print="directions"] :is(#dir-status, #dir-turns) { font-size: 13px; }
     body[data-print="directions"] #dir-turns li { break-inside: avoid; }
@@ -416,55 +499,39 @@
 <div id="print-header">Pandora&rsquo;s Box Mk1 &mdash;
   <span id="print-map-title">Map</span><span id="print-directions-title">Directions</span><span id="print-combined-title">Map and directions</span>
 </div>
-<div id="map"></div>
-<div id="map-hud">
-  <div id="toolbar">
-    <a id="map-home" href="/">Home</a>
-    <!-- Map look (2026-11-24): one control. Dark is the main map
-         (whole-US street map); the rest are alternatives, labeled
-         by purpose. The base map is always the US (CONUS) extract —
-         the New England option is gone, so the owner cannot land
-         on just New England. -->
-    <label class="tb-group" for="map-look"><span class="tb-label">Map look</span>
-      <select id="map-look" aria-label="Map look">
-        <option value="dark" selected>Dark — main map</option>
-        <option value="light">Light — street map</option>
-        <option value="topo">Topo — terrain (Northeast only)</option>
-        <option value="trex">ATAK — tactical (Northeast only)</option>
-      </select>
-    </label>
-    <!-- ATAK-LAYERS (2026-11-22): area picker for the ATAK style.
-         Options come from /api/map-config (trex_layers); the group
-         only shows while ATAK is the active style. -->
-    <span class="tb-group" id="trex-layer-group" hidden><span class="tb-label">ATAK area</span>
-      <select id="trex-layer" aria-label="ATAK area"></select>
-    </span>
-    <button id="pinmode">Add pin</button>
-    <button id="draw-mode" type="button">Draw</button>
-    <span id="draw-tools" hidden>
-      <button type="button" data-tool="marker">Marker</button>
-      <button type="button" data-tool="line">Line</button>
-      <button type="button" data-tool="polygon">Area</button>
-      <button type="button" data-tool="circle">Circle</button>
-      <button id="draw-done" type="button">Done</button>
-      <button id="draw-cancel" type="button">Cancel</button>
-    </span>
-    <button id="print-map" type="button">Print map</button>
-    <form id="map-search" role="search" aria-label="Find a place on the map">
-      <input id="goto" type="text" aria-label="Place, address, or coordinates" placeholder="Place, address, or lat/lon" autocomplete="off">
-      <button id="gobtn" type="submit">Go</button>
-    </form>
+<div id="side-panel">
+  <div id="side-tabs" role="tablist" aria-label="Map panels">
+    <button type="button" role="tab" data-panel="pins" aria-selected="true">Pins</button>
+    <button type="button" role="tab" data-panel="drawings" aria-selected="false">Drawn items</button>
+    <button type="button" role="tab" data-panel="repeaters" aria-selected="false">Repeaters</button>
+    <button type="button" role="tab" data-panel="aircraft" aria-selected="false">Aircraft</button>
+    <button type="button" role="tab" data-panel="drones" aria-selected="false">Drones</button>
+    <button type="button" role="tab" data-panel="directions-panel" aria-selected="false">Directions</button>
   </div>
-  <div id="basemap-status" role="status" hidden></div>
-  <div id="status" role="status"></div>
-  <div id="zoom-status" role="status"></div>
-  <div id="drawings">
-    <h3>Drawn items <button id="drawings-toggle" type="button" aria-expanded="true">Hide</button></h3>
+<div id="pins" class="side-page active">
+  <h3>Pins <button id="clearpins">Clear all</button></h3>
+  <div id="pinlist"></div>
+</div>
+  <div id="drawings" class="side-page">
+    <h3>Drawn items</h3>
     <div id="drawings-body">
       <div id="draw-type-filters" aria-label="Show or hide by type"></div>
+      <div class="draw-io">
+        <button id="draw-export" type="button">Export GeoJSON</button>
+        <label class="draw-import-label">Import GeoJSON
+          <input id="draw-import" type="file" accept=".geojson,.json,application/geo+json,application/json" hidden>
+        </label>
+      </div>
       <div id="draw-form" hidden>
         <label>Label <input id="draw-label" type="text" placeholder="e.g. Well by the oak" autocomplete="off" maxlength="200"></label>
         <label>Type <select id="draw-type" aria-label="Resource type"></select></label>
+        <label id="draw-kind-label" hidden>Shape
+          <select id="draw-kind" aria-label="Line or area">
+            <option value="line">Line</option>
+            <option value="polygon">Area</option>
+          </select>
+        </label>
+        <label>Note <textarea id="draw-note" rows="2" placeholder="Optional note, e.g. Hand pump, needs a new handle." maxlength="500"></textarea></label>
         <div class="draw-form-actions">
           <button id="draw-save" type="button">Save</button>
           <button id="draw-form-cancel" type="button">Cancel</button>
@@ -474,22 +541,35 @@
       <p id="draw-empty">No drawn items yet — use Draw to mark water, food, fuel, shelter, and rally points.</p>
     </div>
   </div>
-  <div id="repeaters">
-    <h3>Repeaters <button id="repeaters-toggle" type="button" aria-expanded="true">Hide</button></h3>
+  <div id="repeaters" class="side-page">
+    <h3>Repeaters</h3>
     <div id="repeaters-body">
       <div id="rep-type-filters" aria-label="Show or hide repeater types"></div>
       <div id="rep-list"></div>
-      <p id="rep-empty">Loading repeaters…</p>
+      <p id="rep-empty" class="empty-state">Loading repeaters…</p>
       <p id="rep-foot"></p>
     </div>
   </div>
-</div>
-<div id="pins">
-  <h3>Pins <span><button id="pins-toggle" type="button" aria-expanded="true">Hide</button> <button id="clearpins">Clear all</button></span></h3>
-  <div id="pinlist"></div>
-</div>
-<div id="directions-panel">
-  <h3>Directions <button id="dir-toggle" type="button" aria-expanded="true">Hide</button></h3>
+  <div id="aircraft" class="side-page">
+    <h3>Aircraft <button id="aircraft-toggle" type="button" aria-pressed="true">Hide</button></h3>
+    <div id="aircraft-body">
+      <p id="aircraft-status" class="empty-state" role="status">Loading aircraft…</p>
+      <div id="aircraft-list"></div>
+      <p id="aircraft-empty" class="empty-state" hidden>No aircraft heard yet.</p>
+      <p id="aircraft-foot"></p>
+    </div>
+  </div>
+  <div id="drones" class="side-page">
+    <h3>Drones <button id="drones-toggle" type="button" aria-pressed="true">Hide</button></h3>
+    <div id="drones-body">
+      <p id="drones-status" class="empty-state" role="status">Loading drones…</p>
+      <div id="drones-list"></div>
+      <p id="drones-empty" class="empty-state" hidden>No drones heard yet.</p>
+      <p id="drones-foot"></p>
+    </div>
+  </div>
+<div id="directions-panel" class="side-page">
+  <h3>Directions</h3>
   <div id="directions">
     <label>From
       <select id="dir-from" aria-label="Starting point"></select>
@@ -512,6 +592,55 @@
     <ol id="dir-turns"></ol>
   </div>
 </div>
+</div>
+<div id="map"></div>
+<div id="map-hud">
+  <div id="toolbar">
+    <a id="map-home" href="/">Home</a>
+    <!-- Map look (2026-11-24): one control. Light is the main map
+         (2026-11-28, item 20; whole-US street map) and the main map
+         is where pins and markings live; the rest are alternatives,
+         labeled by purpose. The base map is always the US (CONUS)
+         extract — the New England option is gone, so the owner
+         cannot land on just New England. -->
+    <label class="tb-group" for="map-look"><span class="tb-label">Map look</span>
+      <select id="map-look" aria-label="Map look">
+        <option value="light" selected>Light — main map</option>
+        <option value="dark">Dark — street map</option>
+        <option value="topo">Topo — terrain (Northeast only)</option>
+        <option value="trex">ATAK — tactical (Northeast only)</option>
+      </select>
+    </label>
+    <!-- ATAK-LAYERS (2026-11-22): area picker for the ATAK style.
+         Options come from /api/map-config (trex_layers); the group
+         only shows while ATAK is the active style. -->
+    <span class="tb-group" id="trex-layer-group" hidden><span class="tb-label">ATAK map</span>
+      <select id="trex-layer" aria-label="ATAK map — which ATAK map to show" title="Which ATAK map to show"></select>
+    </span>
+    <button id="pinmode">Add pin</button>
+    <button id="draw-mode" type="button">Draw</button>
+    <span id="draw-tools" hidden>
+      <button type="button" data-tool="marker">Marker</button>
+      <button type="button" data-tool="line">Line</button>
+      <button type="button" data-tool="polygon">Area</button>
+      <button type="button" data-tool="circle">Circle</button>
+      <button type="button" data-tool="freehand">Freehand</button>
+      <button id="draw-done" type="button">Done</button>
+      <button id="draw-cancel" type="button">Cancel</button>
+    </span>
+    <button id="print-map" type="button">Print map</button>
+    <button id="panels-toggle" type="button" aria-expanded="false" aria-controls="side-panel">Panels</button>
+    <form id="map-search" role="search" aria-label="Find a place on the map">
+      <input id="goto" type="text" aria-label="Place, address, or coordinates" placeholder="Place, address, or lat/lon" autocomplete="off">
+      <button id="gobtn" type="submit">Go</button>
+    </form>
+  </div>
+  <div id="basemap-status" role="status" hidden></div>
+  <div id="status" role="status"></div>
+  <div id="zoom-status" role="status"></div>
+
+</div>
+
 <script src="/static/vendor/pmtiles.js"></script>
 <script src="/static/vendor/maplibre-gl.js"></script>
 <script src="/static/pins.js"></script>
@@ -519,7 +648,10 @@
 (function () {
   var params = new URLSearchParams(window.location.search);
   var readiness = window.parent !== window && params.get("readiness") === "1";
-  if (readiness) document.getElementById("map-hud").hidden = true;
+  if (readiness) {
+    document.getElementById("map-hud").hidden = true;
+    document.getElementById("side-panel").hidden = true;
+  }
   function printView(view) {
     document.body.dataset.print = view;
     window.print();
@@ -556,7 +688,7 @@
   var mapLook = document.getElementById("map-look");
   var requestedStyle = params.get("style");
   var currentStyle = ["dark", "light", "topo", "trex"].indexOf(requestedStyle) >= 0
-    ? requestedStyle : "dark";
+    ? requestedStyle : "light"; // Light is the main map (2026-11-28, item 20).
   mapLook.value = currentStyle;
   var currentVectorKey = currentStyle === "light" ? "light" : "dark";
   // Default view is the whole US (zoom 4). A place link without an
@@ -745,10 +877,13 @@
                       cfg.trex_bounds[1][0], cfg.trex_bounds[1][1]];
       }
       // ATAK-LAYERS (2026-11-22): build the area picker from the
-      // layer list; the first layer (Braintree) stays the default.
+      // layer list. Default is Braintree (the default area), picked
+      // explicitly by id (2026-11-28, item 22) — not by list
+      // order, so a reordered list cannot change the default.
       if (Array.isArray(cfg.trex_layers) && cfg.trex_layers.length) {
         trexLayers = cfg.trex_layers;
-        trexLayer = trexLayers[0];
+        var homeLayer = trexLayers.filter(function (l) { return l.id.indexOf("trex-arms") === 0; })[0];
+        trexLayer = homeLayer || trexLayers[0];
         if (Array.isArray(trexLayer.center)) trexCenter = trexLayer.center;
         if (Array.isArray(trexLayer.bounds)) {
           trexBounds = [trexLayer.bounds[0][0], trexLayer.bounds[0][1],
@@ -761,6 +896,9 @@
           opt.textContent = layer.label || layer.id;
           sel.appendChild(opt);
         });
+        // Show the default (Braintree) in the picker, not the
+        // first option in the list.
+        sel.value = trexLayer.id;
         updateTrexLayerVisibility();
         sel.addEventListener("change", function () {
           var picked = trexLayers.filter(function (l) { return l.id === sel.value; })[0];
@@ -887,6 +1025,8 @@
   map.on("style.load", function () {
     renderDrawings();
     renderRepeaters();
+    renderAircraft();
+    renderDrones();
     if (!lastDirections) return;
     if (lastDirections.geometry) addRouteLine(lastDirections.geometry);
     else addDirectionsLine(lastDirections.from, lastDirections.to);
@@ -1065,8 +1205,9 @@
   function renderPins() {
     // The panel stays visible even with no pins. has-pins
     // drives the print rules: an empty panel prints nothing.
+    // Visibility is the slide-out tab's job now (item 21), not
+    // an inline display style — that would override the tab.
     pinsBox.classList.toggle("has-pins", pins.length > 0);
-    pinsBox.style.display = "block";
     pinList.innerHTML = "";
     pins.forEach(function (p) {
       var row = document.createElement("div");
@@ -1116,24 +1257,52 @@
   var dirStatus = document.getElementById("dir-status");
   var dirTurns = document.getElementById("dir-turns");
   var dirPanel = document.getElementById("directions-panel");
-  var dirToggle = document.getElementById("dir-toggle");
-  // Directions hides separately from Saved Pins: the toggle collapses
-  // just this panel (the route line and the saved pins are untouched).
-  dirToggle.addEventListener("click", function () {
-    var collapsed = dirPanel.classList.toggle("collapsed");
-    dirToggle.textContent = collapsed ? "Show" : "Hide";
-    dirToggle.setAttribute("aria-expanded", String(!collapsed));
+  // Slide-out panel menu (2026-11-28, item 21): one menu on the
+  // right, closed by default (off-canvas, takes no space). A tab
+  // picks which panel shows; only the selected panel is visible.
+  // The per-panel Hide/Show toggles are gone — the tab selector
+  // replaces them.
+  var sidePanel = document.getElementById("side-panel");
+  var panelsToggle = document.getElementById("panels-toggle");
+  var sideTabs = Array.prototype.slice.call(
+    document.querySelectorAll('#side-tabs [data-panel]'));
+  var sidePages = {
+    "pins": document.getElementById("pins"),
+    "drawings": document.getElementById("drawings"),
+    "repeaters": document.getElementById("repeaters"),
+    "aircraft": document.getElementById("aircraft"),
+    "drones": document.getElementById("drones"),
+    "directions-panel": document.getElementById("directions-panel")
+  };
+  function showPanel(name) {
+    var tab = document.querySelector('#side-tabs [data-panel="' + name + '"]');
+    // A hidden tab (shared client) cannot be selected.
+    if (tab && tab.style.display === "none") return;
+    Object.keys(sidePages).forEach(function (key) {
+      var page = sidePages[key];
+      if (page) page.classList.toggle("active", key === name);
+    });
+    sideTabs.forEach(function (t) {
+      t.setAttribute("aria-selected", String(t.dataset.panel === name));
+    });
+  }
+  function openSidePanel(name) {
+    if (name) showPanel(name);
+    sidePanel.classList.add("open");
+    panelsToggle.setAttribute("aria-expanded", "true");
+  }
+  function closeSidePanel() {
+    sidePanel.classList.remove("open");
+    panelsToggle.setAttribute("aria-expanded", "false");
+  }
+  panelsToggle.addEventListener("click", function () {
+    if (sidePanel.classList.contains("open")) closeSidePanel();
+    else openSidePanel();
+  });
+  sideTabs.forEach(function (tab) {
+    tab.addEventListener("click", function () { showPanel(tab.dataset.panel); });
   });
   var pinsPanel = document.getElementById("pins");
-  var pinsToggle = document.getElementById("pins-toggle");
-  // Saved Pins hides separately from Directions: the toggle collapses
-  // just the pin list (the header, the directions panel, and the
-  // saved pins themselves are untouched).
-  pinsToggle.addEventListener("click", function () {
-    var collapsed = pinsPanel.classList.toggle("collapsed");
-    pinsToggle.textContent = collapsed ? "Show" : "Hide";
-    pinsToggle.setAttribute("aria-expanded", String(!collapsed));
-  });
   var DIR_LINE = "directions-line";
   // The active directions, if any — kept so a style change (which
   // rebuilds the style document and drops the line) can re-add it.
@@ -1184,6 +1353,213 @@
       Math.sin(dLon / 2) * Math.sin(dLon / 2);
     return 2 * R * Math.asin(Math.sqrt(a));
   }
+  // -- drawing-measurements (item 23): pure functions, no DOM.
+  // Geodesic distance (haversine) and area (spherical excess),
+  // formatted for a US owner: miles/metres, acres/square miles.
+  // The smoke test extracts this block and runs it under node.
+  function drawDistanceKm(points) {
+    var km = 0;
+    for (var i = 1; i < points.length; i++) {
+      km += haversineKm(points[i - 1][0], points[i - 1][1],
+                        points[i][0], points[i][1]);
+    }
+    return km;
+  }
+  function drawAreaSqM(points) {
+    // Spherical excess (Chamberlain-Duquette): sum over edges of
+    // (lon2 - lon1) * (2 + sin(lat1) + sin(lat2)), times R^2 / 2.
+    // Points are [lat, lon] in degrees; the ring need not repeat
+    // its first point (it is closed implicitly).
+    var R = 6371000;
+    var total = 0;
+    for (var i = 0; i < points.length; i++) {
+      var p1 = points[i], p2 = points[(i + 1) % points.length];
+      var lon1 = p1[1] * Math.PI / 180, lon2 = p2[1] * Math.PI / 180;
+      var lat1 = p1[0] * Math.PI / 180, lat2 = p2[0] * Math.PI / 180;
+      total += (lon2 - lon1) * (2 + Math.sin(lat1) + Math.sin(lat2));
+    }
+    return Math.abs(total * R * R / 2);
+  }
+  function formatDistance(km) {
+    if (km >= 1) return (km / 1.60934).toFixed(1) + " mi";
+    return Math.round(km * 1000) + " m";
+  }
+  function formatArea(sqM) {
+    var acres = sqM / 4046.8564224;
+    if (acres >= 640) return (acres / 640).toFixed(1) + " sq mi";
+    return acres.toFixed(1) + " acres";
+  }
+  function drawMeasure(d) {
+    var g = d.geometry;
+    if (d.kind === "line") return formatDistance(drawDistanceKm(g.points || []));
+    if (d.kind === "polygon") return formatArea(drawAreaSqM(g.points || []));
+    if (d.kind === "circle") {
+      var radius = g.radius_m >= 1000
+        ? (g.radius_m / 1000).toFixed(1) + " km" : Math.round(g.radius_m) + " m";
+      return "radius " + radius + " · " + formatArea(Math.PI * g.radius_m * g.radius_m);
+    }
+    return "";
+  }
+  function validLatLon(lat, lon) {
+    return typeof lat === "number" && typeof lon === "number"
+      && isFinite(lat) && isFinite(lon)
+      && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+  }
+  function validateImportFeature(feature) {
+    // One GeoJSON Feature -> a drawing, or {error}. Never throws:
+    // a bad file gets a plain error, never a crash (item 23).
+    try {
+      if (!feature || feature.type !== "Feature" || !feature.geometry) {
+        return { error: "Not a GeoJSON Feature." };
+      }
+      var props = feature.properties || {};
+      var geom = feature.geometry;
+      var label = String(props.label || "").trim().slice(0, 200);
+      var type = DRAW_TYPES[props.type] ? props.type : "other";
+      var note = String(props.note || "").trim().slice(0, 500);
+      var drawing = { id: newDrawId(), type: type, label: label, note: note };
+      if (geom.type === "Point") {
+        if (!Array.isArray(geom.coordinates) || geom.coordinates.length < 2) {
+          return { error: "A point needs [longitude, latitude]." };
+        }
+        var lon = Number(geom.coordinates[0]), lat = Number(geom.coordinates[1]);
+        if (!validLatLon(lat, lon)) return { error: "That point has invalid coordinates." };
+        if (props.kind === "circle" || typeof props.radius_m === "number") {
+          var r = Number(props.radius_m);
+          if (!(r >= 1 && r <= 100000)) {
+            return { error: "Circle radius must be 1 m to 100 km." };
+          }
+          drawing.kind = "circle";
+          drawing.geometry = { lat: lat, lon: lon, radius_m: r };
+        } else {
+          drawing.kind = "marker";
+          drawing.geometry = { lat: lat, lon: lon };
+        }
+      } else if (geom.type === "LineString") {
+        if (!Array.isArray(geom.coordinates) || geom.coordinates.length < 2) {
+          return { error: "A line needs at least 2 points." };
+        }
+        if (geom.coordinates.length > 500) {
+          return { error: "A line has at most 500 points." };
+        }
+        var linePts = geom.coordinates.map(function (c) { return [Number(c[1]), Number(c[0])]; });
+        if (!linePts.every(function (p) { return validLatLon(p[0], p[1]); })) {
+          return { error: "That line has invalid coordinates." };
+        }
+        // A polygon needs at least 3 points — a 2-point line
+        // labelled as a polygon would 400 on the server.
+        if (props.kind === "polygon" && geom.coordinates.length < 3) {
+          return { error: "A polygon needs at least 3 points." };
+        }
+        drawing.kind = props.kind === "polygon" ? "polygon" : "line";
+        drawing.geometry = { points: linePts };
+      } else if (geom.type === "Polygon") {
+        var ring = Array.isArray(geom.coordinates) ? geom.coordinates[0] : null;
+        if (!Array.isArray(ring) || ring.length < 3) {
+          return { error: "A polygon needs at least 3 points." };
+        }
+        var polyPts = ring.map(function (c) { return [Number(c[1]), Number(c[0])]; });
+        // Drop the closing point only if the ring is actually
+        // closed (first == last); a non-closed ring keeps all
+        // its vertices — the ring is closed implicitly.
+        if (polyPts.length > 1
+            && polyPts[0][0] === polyPts[polyPts.length - 1][0]
+            && polyPts[0][1] === polyPts[polyPts.length - 1][1]) {
+          polyPts.pop();
+        }
+        if (polyPts.length < 3) {
+          return { error: "A polygon needs at least 3 points." };
+        }
+        if (polyPts.length > 500) {
+          return { error: "A polygon has at most 500 points." };
+        }
+        if (!polyPts.every(function (p) { return validLatLon(p[0], p[1]); })) {
+          return { error: "That polygon has invalid coordinates." };
+        }
+        drawing.kind = "polygon";
+        drawing.geometry = { points: polyPts };
+      } else {
+        // The type comes from the file, so it must never appear in
+        // a message shown via innerHTML (showStatus) — keep the
+        // error generic instead of echoing the raw type.
+        return { error: "Geometry type is not a marker, line, polygon, or circle." };
+      }
+      return { drawing: drawing };
+    } catch (e) {
+      return { error: "Could not read that feature." };
+    }
+  }
+  // -- end drawing-measurements --
+  // -- freehand-helpers (item 24): pure functions, no DOM. --
+  // Douglas-Peucker simplification and the line/area decision.
+  // The smoke test extracts this block and runs it under node.
+  function simplifyPoints(points, toleranceM) {
+    // Douglas-Peucker, tolerance in metres (perpendicular distance
+    // from the segment, measured in local metres). Keeps the first
+    // and last points. A drag produces far too many points for the
+    // store's 500-point cap, so this runs before saving.
+    if (points.length <= 2) return points.slice();
+    var tol = toleranceM || 5;
+    var lat0 = points[0][0] * Math.PI / 180;
+    var kx = 111319.49 * Math.cos(lat0), ky = 110540;
+    function toXY(p) { return [(p[1] - points[0][1]) * kx, (p[0] - points[0][0]) * ky]; }
+    var xy = points.map(toXY);
+    function perpDist(p, a, b) {
+      var dx = b[0] - a[0], dy = b[1] - a[1];
+      var len2 = dx * dx + dy * dy;
+      var t = len2 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      var cx = a[0] + t * dx, cy = a[1] + t * dy;
+      return Math.sqrt((p[0] - cx) * (p[0] - cx) + (p[1] - cy) * (p[1] - cy));
+    }
+    function dp(start, end, keep) {
+      var maxD = 0, idx = -1;
+      for (var i = start + 1; i < end; i++) {
+        var d = perpDist(xy[i], xy[start], xy[end]);
+        if (d > maxD) { maxD = d; idx = i; }
+      }
+      if (maxD > tol) {
+        keep[idx] = true;
+        dp(start, idx, keep);
+        dp(idx, end, keep);
+      }
+    }
+    var keep = {};
+    keep[0] = true; keep[points.length - 1] = true;
+    dp(0, points.length - 1, keep);
+    var out = [];
+    for (var j = 0; j < points.length; j++) if (keep[j]) out.push(points[j]);
+    // Backstop: if still over the cap, thin by stride.
+    if (out.length > 500) {
+      var stride = Math.ceil(out.length / 500);
+      var thinned = [];
+      for (var k = 0; k < out.length; k += stride) thinned.push(out[k]);
+      if (thinned[thinned.length - 1] !== out[out.length - 1]) thinned.push(out[out.length - 1]);
+      // The append above can push the count to 501: sampling
+      // gives exactly 500 when the count is a multiple of 500,
+      // and the last point is then appended. Drop the
+      // second-to-last point so the cap always holds, keeping
+      // the first and last points.
+      if (thinned.length > 500) thinned.splice(thinned.length - 2, 1);
+      return thinned;
+    }
+    return out;
+  }
+  function freehandKind(points) {
+    // A stroke that closes back near its start is an Area;
+    // otherwise it is a Line. "Near" is within 10% of the path
+    // length, or 50 m, whichever is larger.
+    if (points.length < 3) return "line";
+    var len = 0;
+    for (var i = 1; i < points.length; i++) {
+      len += haversineKm(points[i - 1][0], points[i - 1][1], points[i][0], points[i][1]);
+    }
+    var gap = haversineKm(points[0][0], points[0][1],
+                          points[points.length - 1][0], points[points.length - 1][1]);
+    var close = Math.max(0.05, len * 0.1); // km
+    return gap <= close ? "polygon" : "line";
+  }
+  // -- end freehand-helpers --
   function bearingDeg(lat1, lon1, lat2, lon2) {
     var dLon = (lon2 - lon1) * Math.PI / 180;
     var y = Math.sin(dLon) * Math.cos(lat2 * Math.PI / 180);
@@ -1206,7 +1582,7 @@
       map.addSource(DIR_LINE, { type: "geojson", data: line });
       map.addLayer({
         id: DIR_LINE, type: "line", source: DIR_LINE,
-        paint: { "line-color": "#AAB8ED", "line-width": 3 },
+        paint: { "line-color": "#4A5FC1", "line-width": 3 },
       });
     }
   }
@@ -1220,7 +1596,7 @@
       map.addSource(DIR_LINE, { type: "geojson", data: line });
       map.addLayer({
         id: DIR_LINE, type: "line", source: DIR_LINE,
-        paint: { "line-color": "#AAB8ED", "line-width": 3 },
+        paint: { "line-color": "#4A5FC1", "line-width": 3 },
       });
     }
   }
@@ -1392,15 +1768,25 @@
   // clear and a laptop restart. Localhost-only: a shared (hotspot)
   // client gets no drawings panel and no Draw button, and the server
   // 403s /api/drawings for them.
+  // Drawing colours (2026-11-28, item 20): deepened so they stay
+  // legible on the Light main map (each >=3.3:1 against the light
+  // background #e8e4dc) while remaining readable on Dark
+  // (>=3.4:1 against #050709). The map tile is also Light by
+  // default, so a drawing must read on both.
+  // Palette exception: these are map symbology, not UI chrome —
+  // the navy/lavender UI palette (#10141D / #AAB8ED / #C1CADC /
+  // #55D5A1) cannot give eight distinct, high-contrast colours on
+  // a light map, so the drawing/pin/directions colours are
+  // deliberately outside it. No yellow/amber anywhere.
   var DRAW_TYPES = {
-    "water": { label: "Water", color: "#4AA3FF" },
-    "food": { label: "Food", color: "#55D5A1" },
-    "fuel": { label: "Fuel", color: "#FF7043" },
+    "water": { label: "Water", color: "#1E6FE8" },
+    "food": { label: "Food", color: "#178A52" },
+    "fuel": { label: "Fuel", color: "#D84315" },
     "medical": { label: "Medical", color: "#E53935" },
-    "shelter": { label: "Shelter", color: "#B388EB" },
-    "hazard": { label: "Hazard", color: "#EC407A" },
-    "rally": { label: "Rally point", color: "#AAB8ED" },
-    "other": { label: "Other", color: "#9BA9C0" }
+    "shelter": { label: "Shelter", color: "#7E57C2" },
+    "hazard": { label: "Hazard", color: "#C2185B" },
+    "rally": { label: "Rally point", color: "#4A5FC1" },
+    "other": { label: "Other", color: "#546E7A" }
   };
   var drawings = [];
   var hiddenDrawTypes = new Set();
@@ -1415,6 +1801,9 @@
   var drawForm = document.getElementById("draw-form");
   var drawLabel = document.getElementById("draw-label");
   var drawType = document.getElementById("draw-type");
+  var drawNote = document.getElementById("draw-note");
+  var drawKindLabel = document.getElementById("draw-kind-label");
+  var drawKind = document.getElementById("draw-kind");
   var drawTools = document.getElementById("draw-tools");
   var drawModeBtn = document.getElementById("draw-mode");
   var drawFilters = document.getElementById("draw-type-filters");
@@ -1475,7 +1864,8 @@
   }
   function drawingsFeature(d) {
     var props = { id: d.id, kind: d.kind, type: d.type, label: d.label || "",
-                  color: (DRAW_TYPES[d.type] || DRAW_TYPES.other).color };
+                  color: (DRAW_TYPES[d.type] || DRAW_TYPES.other).color,
+                  measure: drawMeasure(d) };
     var g = d.geometry;
     if (d.kind === "marker") {
       return { type: "Feature", properties: props,
@@ -1540,7 +1930,10 @@
                "circle-stroke-color": "#111726", "circle-stroke-width": 2 } });
     map.addLayer({ id: "drawings-labels", type: "symbol", source: "drawings-src",
       filter: ["all", drawFilter(), ["!=", ["get", "label"], ""]],
-      layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"],
+      // Label on the first line, measurement on the second (item 23).
+      layout: { "text-field": ["concat", ["get", "label"],
+                ["case", ["!=", ["get", "measure"], ""], ["concat", "\n", ["get", "measure"]], ""]],
+                "text-font": ["Noto Sans Regular"],
                 "text-size": 12, "text-anchor": "top", "text-offset": [0, 1],
                 "text-allow-overlap": true },
       paint: { "text-color": "#EDF0F7", "text-halo-color": "#111726", "text-halo-width": 1 } });
@@ -1566,11 +1959,9 @@
   function drawSummary(d) {
     var g = d.geometry;
     if (d.kind === "marker") return g.lat.toFixed(5) + ", " + g.lon.toFixed(5);
-    if (d.kind === "circle") {
-      return "radius " + (g.radius_m >= 1000
-        ? (g.radius_m / 1000).toFixed(1) + " km" : Math.round(g.radius_m) + " m");
-    }
-    return (g.points || []).length + " points";
+    if (d.kind === "circle") return drawMeasure(d);
+    var measure = drawMeasure(d);
+    return measure + " · " + (g.points || []).length + " points";
   }
   function flyToDrawing(d) {
     var g = d.geometry;
@@ -1599,6 +1990,14 @@
       info.textContent = (d.label ? d.label + " — " : "")
         + (DRAW_TYPES[d.type] || DRAW_TYPES.other).label + " · " + drawSummary(d);
       info.addEventListener("click", function () { flyToDrawing(d); });
+      // The note (item 23) is a second line under the label, set
+      // with textContent so it can never render as HTML.
+      var note = null;
+      if (d.note) {
+        note = document.createElement("span");
+        note.className = "draw-note";
+        note.textContent = d.note;
+      }
       var edit = document.createElement("button");
       edit.type = "button";
       edit.className = "draw-edit";
@@ -1615,8 +2014,14 @@
           showStatus("Could not remove that item — is the hub still running?");
         });
       });
+      // The info button and the note share a column, so the note
+      // sits under the label instead of beside it.
+      var infoWrap = document.createElement("div");
+      infoWrap.className = "draw-info-wrap";
+      infoWrap.appendChild(info);
+      if (note) infoWrap.appendChild(note);
       row.appendChild(dot);
-      row.appendChild(info);
+      row.appendChild(infoWrap);
       row.appendChild(edit);
       row.appendChild(del);
       drawList.appendChild(row);
@@ -1656,23 +2061,302 @@
         showStatus("Could not load drawn items from the hub.");
       });
   }
+  // -- import/export (item 23): GeoJSON download and upload. --
+  function exportDrawings() {
+    // Exports the currently visible set (hidden types are left
+    // out, matching what the map and the list show). A circle
+    // exports as a Point with kind + radius_m, so import restores
+    // it as a circle.
+    var features = drawings
+      .filter(function (d) { return !hiddenDrawTypes.has(d.type); })
+      .map(function (d) {
+        var props = { label: d.label || "", type: d.type, note: d.note || "" };
+        var g = d.geometry;
+        if (d.kind === "marker") {
+          return { type: "Feature", properties: props,
+                   geometry: { type: "Point", coordinates: [g.lon, g.lat] } };
+        }
+        if (d.kind === "circle") {
+          props.kind = "circle"; props.radius_m = g.radius_m;
+          return { type: "Feature", properties: props,
+                   geometry: { type: "Point", coordinates: [g.lon, g.lat] } };
+        }
+        if (d.kind === "polygon") {
+          return { type: "Feature", properties: props,
+                   geometry: { type: "Polygon", coordinates: [closeRing(g.points)] } };
+        }
+        return { type: "Feature", properties: props,
+                 geometry: { type: "LineString", coordinates: toLngLat(g.points) } };
+      });
+    var blob = new Blob([JSON.stringify(
+      { type: "FeatureCollection", features: features }, null, 2)],
+      { type: "application/geo+json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "drawings.geojson";
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    showStatus("Exported " + features.length + " drawn item" + (features.length === 1 ? "" : "s") + " as GeoJSON.");
+  }
+  function importDrawings(file) {
+    // Reads a GeoJSON file, validates each feature, and adds the
+    // valid ones. A bad file gets a plain error, never a crash.
+    // The store caps at 1000 drawings (MAX_DRAWINGS in
+    // drawings.py, enforced server-side too); the import checks
+    // the cap up front so it never half-imports a file that
+    // would overflow it.
+    var MAX_DRAWINGS = 1000;
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var data;
+      try {
+        data = JSON.parse(reader.result);
+      } catch (e) {
+        showStatus("That file is not valid GeoJSON.");
+        return;
+      }
+      if (!data || data.type !== "FeatureCollection" || !Array.isArray(data.features)) {
+        showStatus("That file is not a GeoJSON FeatureCollection.");
+        return;
+      }
+      // Validate everything first, so a bad feature is reported
+      // before anything is added.
+      var valid = [], errors = [];
+      data.features.forEach(function (f) {
+        var res = validateImportFeature(f);
+        if (res.error) errors.push(res.error);
+        else valid.push(res.drawing);
+      });
+      if (drawings.length + valid.length > MAX_DRAWINGS) {
+        showStatus("That file would take the drawn items over "
+          + MAX_DRAWINGS + " (there are " + drawings.length
+          + " now). Nothing was imported.");
+        return;
+      }
+      var added = 0;
+      var queue = valid.slice();
+      function next() {
+        if (!queue.length) {
+          loadDrawings();
+          if (added) {
+            showStatus("Imported " + added + " drawn item" + (added === 1 ? "" : "s")
+              + (errors.length ? " (" + errors.length + " rejected: " + errors[0] + ")" : "."));
+          } else {
+            showStatus("Nothing imported: " + (errors[0] || "no valid features in that file."));
+          }
+          return;
+        }
+        drawingsPost({ action: "add", drawing: queue.shift() }).then(function () {
+          added++;
+          next();
+        }).catch(function () {
+          errors.push("The hub refused a drawing.");
+          next();
+        });
+      }
+      next();
+    };
+    reader.onerror = function () { showStatus("Could not read that file."); };
+    reader.readAsText(file);
+  }
+  document.getElementById("draw-export").addEventListener("click", exportDrawings);
+  document.getElementById("draw-import").addEventListener("change", function (e) {
+    importDrawings(e.target.files && e.target.files[0]);
+    e.target.value = ""; // allow importing the same file twice
+  });
   function openDrawForm(existing) {
+    // Switching items discards unsaved shape edits to the old one.
+    restoreShapeEdit();
     editingDrawId = existing ? existing.id : null;
     drawLabel.value = existing ? (existing.label || "") : "";
     drawType.value = existing ? existing.type : "other";
+    drawNote.value = existing ? (existing.note || "") : "";
     drawForm.hidden = false;
-    // A pending shape's form must be visible, even if the panel
-    // was collapsed while drawing.
-    drawingsBox.classList.remove("collapsed");
-    var toggle = document.getElementById("drawings-toggle");
-    toggle.textContent = "Hide";
-    toggle.setAttribute("aria-expanded", "true");
+    // A pending shape's form must be visible: open the slide-out
+    // on the Drawn items tab (item 21).
+    openSidePanel("drawings");
+    // Freehand (item 24): the shape was auto-detected as a Line
+    // or an Area; the form offers the choice as an override.
+    var isFreehand = !existing && pendingDraw && pendingDraw.fromFreehand;
+    drawKindLabel.hidden = !isFreehand;
+    if (isFreehand) drawKind.value = pendingDraw.kind;
+    // Editing an existing item also starts shape editing (item 23):
+    // drag its points on the map; Save persists the new shape.
+    if (existing) startShapeEdit(existing);
     drawLabel.focus();
   }
-  function closeDrawForm() {
+  function closeDrawForm(keep) {
     drawForm.hidden = true;
+    // Unless the save just kept the edited shape, discard it.
+    if (!keep) restoreShapeEdit();
     editingDrawId = null;
     drawLabel.value = "";
+    drawNote.value = "";
+    endShapeEdit();
+  }
+  // -- shape editing (item 23): drag a marker to move it, drag a
+  // line/polygon's vertices to reshape it (double-click a vertex
+  // to remove it, click a line to add one), drag a circle's centre
+  // or its radius handle. The edited geometry lives in the
+  // in-memory drawings array (the server copy is untouched until
+  // Save); Cancel restores the original. While shape editing is
+  // on, drag-pan and double-click zoom are off so a drag moves a
+  // point instead of the map.
+  var shapeEdit = false;
+  var draggingHandle = null;
+  var didDrag = false;
+  var originalGeometry = null;
+  function destPoint(lat, lon, bearing, distM) {
+    // Destination point: bearing (deg) and distance (m) from a lat/lon.
+    var R = 6371000;
+    var d = distM / R;
+    var br = bearing * Math.PI / 180;
+    var lat1 = lat * Math.PI / 180, lon1 = lon * Math.PI / 180;
+    var lat2 = Math.asin(Math.sin(lat1) * Math.cos(d)
+      + Math.cos(lat1) * Math.sin(d) * Math.cos(br));
+    var lon2 = lon1 + Math.atan2(Math.sin(br) * Math.sin(d) * Math.cos(lat1),
+                                 Math.cos(d) - Math.sin(lat1) * Math.sin(lat2));
+    return [lat2 * 180 / Math.PI, ((lon2 * 180 / Math.PI + 540) % 360) - 180];
+  }
+  function shapeHandles() {
+    if (!shapeEdit || !editingDrawId) return [];
+    var d = null;
+    drawings.forEach(function (x) { if (x.id === editingDrawId) d = x; });
+    if (!d) return [];
+    var g = d.geometry, out = [];
+    if (d.kind === "marker") {
+      out.push({ type: "Feature", properties: { handle: "marker" },
+                 geometry: { type: "Point", coordinates: [g.lon, g.lat] } });
+    } else if (d.kind === "circle") {
+      out.push({ type: "Feature", properties: { handle: "centre" },
+                 geometry: { type: "Point", coordinates: [g.lon, g.lat] } });
+      var rp = destPoint(g.lat, g.lon, 90, g.radius_m);
+      out.push({ type: "Feature", properties: { handle: "radius" },
+                 geometry: { type: "Point", coordinates: [rp[1], rp[0]] } });
+    } else {
+      (g.points || []).forEach(function (p, i) {
+        out.push({ type: "Feature", properties: { handle: "vertex", index: i },
+                   geometry: { type: "Point", coordinates: [p[1], p[0]] } });
+      });
+    }
+    return out;
+  }
+  function renderShapeHandles() {
+    if (!map.isStyleLoaded()) return;
+    if (!map.getSource("drawings-edit-src")) {
+      map.addSource("drawings-edit-src", { type: "geojson",
+        data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({ id: "drawings-edit-points", type: "circle", source: "drawings-edit-src",
+        paint: { "circle-color": "#FFFFFF", "circle-radius": 7,
+                 "circle-stroke-color": "#111726", "circle-stroke-width": 2 } });
+    }
+    var src = map.getSource("drawings-edit-src");
+    if (src) src.setData({ type: "FeatureCollection", features: shapeHandles() });
+  }
+  function startShapeEdit(d) {
+    originalGeometry = JSON.parse(JSON.stringify(d.geometry));
+    shapeEdit = true;
+    map.dragPan.disable();
+    map.doubleClickZoom.disable();
+    renderShapeHandles();
+    showStatus("Drag the points to reshape — Save to keep it, Cancel to discard it.");
+  }
+  function restoreShapeEdit() {
+    if (!shapeEdit || !originalGeometry) return;
+    var d = null;
+    drawings.forEach(function (x) { if (x.id === editingDrawId) d = x; });
+    if (d) d.geometry = originalGeometry;
+    originalGeometry = null;
+  }
+  function endShapeEdit() {
+    shapeEdit = false;
+    draggingHandle = null;
+    originalGeometry = null;
+    // Draw mode keeps drag-pan and double-click zoom off, so
+    // ending a shape edit while drawing must not turn them
+    // back on (entering draw mode, or switching tools, ends
+    // the edit via closeDrawForm).
+    if (!drawMode) {
+      map.dragPan.enable();
+      map.doubleClickZoom.enable();
+    }
+    renderShapeHandles();
+    hideStatus();
+  }
+  function shapeHandleAt(point) {
+    if (!map.isStyleLoaded() || !map.getLayer("drawings-edit-points")) return null;
+    var feats = map.queryRenderedFeatures(point, { layers: ["drawings-edit-points"] });
+    return feats.length ? feats[0].properties : null;
+  }
+  function applyHandleDrag(lngLat) {
+    if (!draggingHandle) return;
+    var d = null;
+    drawings.forEach(function (x) { if (x.id === editingDrawId) d = x; });
+    if (!d) return;
+    var g = d.geometry;
+    if (draggingHandle.handle === "marker" || draggingHandle.handle === "centre") {
+      g.lat = lngLat.lat; g.lon = lngLat.lng;
+    } else if (draggingHandle.handle === "radius") {
+      var r = haversineKm(g.lat, g.lon, lngLat.lat, lngLat.lng) * 1000;
+      g.radius_m = Math.max(1, Math.min(100000, Math.round(r)));
+    } else if (draggingHandle.handle === "vertex") {
+      var pts = g.points || [];
+      if (pts[draggingHandle.index]) pts[draggingHandle.index] = [lngLat.lat, lngLat.lng];
+    }
+    updateDrawLayers();
+    renderShapeHandles();
+    renderDrawList();
+  }
+  function pointToSegmentDist(px, py, x1, y1, x2, y2) {
+    var dx = x2 - x1, dy = y2 - y1;
+    var len2 = dx * dx + dy * dy;
+    var t = len2 ? ((px - x1) * dx + (py - y1) * dy) / len2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    var cx = x1 + t * dx, cy = y1 + t * dy;
+    return Math.sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
+  }
+  function addShapeVertex(e) {
+    // Click on a line/polygon segment (not on a vertex) inserts a
+    // vertex at the clicked point.
+    var d = null;
+    drawings.forEach(function (x) { if (x.id === editingDrawId) d = x; });
+    if (!d || (d.kind !== "line" && d.kind !== "polygon")) return;
+    var pts = d.geometry.points || [];
+    if (pts.length >= 500) return;
+    if (shapeHandleAt(e.point)) return; // on a vertex, not a segment
+    // A polygon's last segment closes back to its first point;
+    // a line has no closing segment, so only its consecutive
+    // segments count.
+    var segCount = d.kind === "polygon" ? pts.length : pts.length - 1;
+    var best = -1, bestDist = 12;
+    for (var i = 0; i < segCount; i++) {
+      var a = map.project([pts[i][1], pts[i][0]]);
+      var b = map.project([pts[(i + 1) % pts.length][1], pts[(i + 1) % pts.length][0]]);
+      var dist = pointToSegmentDist(e.point.x, e.point.y, a.x, a.y, b.x, b.y);
+      if (dist < bestDist) { bestDist = dist; best = i; }
+    }
+    if (best < 0) return;
+    pts.splice(best + 1, 0, [e.lngLat.lat, e.lngLat.lng]);
+    updateDrawLayers();
+    renderShapeHandles();
+    renderDrawList();
+  }
+  function removeShapeVertex(e) {
+    // Double-click a vertex removes it (a line keeps >= 2 points,
+    // a polygon keeps >= 3).
+    var props = shapeHandleAt(e.point);
+    if (!props || props.handle !== "vertex") return;
+    var d = null;
+    drawings.forEach(function (x) { if (x.id === editingDrawId) d = x; });
+    if (!d) return;
+    var pts = d.geometry.points || [];
+    var min = d.kind === "line" ? 2 : 3;
+    if (pts.length <= min) return;
+    pts.splice(props.index, 1);
+    updateDrawLayers();
+    renderShapeHandles();
+    renderDrawList();
   }
   // Drawing ids are random hex, like pin ids — but generated here,
   // so drawings do not depend on pins.js being loaded.
@@ -1681,20 +2365,28 @@
       return b.toString(16).padStart(2, "0");
     }).join("");
   }
+  drawKind.addEventListener("change", function () {
+    if (pendingDraw && pendingDraw.fromFreehand) {
+      pendingDraw.kind = drawKind.value;
+      updateDrawLayers();
+    }
+  });
   document.getElementById("draw-save").addEventListener("click", function () {
     var type = drawType.value;
     // An empty label defaults to the type name, so every item gets
     // a label even when the owner leaves the box blank.
     var label = (drawLabel.value || "").trim()
       || (DRAW_TYPES[type] || DRAW_TYPES.other).label;
+    var note = (drawNote.value || "").trim();
     if (editingDrawId) {
       var existing = null;
       drawings.forEach(function (d) { if (d.id === editingDrawId) existing = d; });
       if (!existing) { closeDrawForm(); return; }
       var updated = { id: existing.id, kind: existing.kind, type: type,
-                      label: label, geometry: existing.geometry };
+                      label: label, note: note, geometry: existing.geometry };
       drawingsPost({ action: "update", drawing: updated }).then(function () {
-        closeDrawForm();
+        // Keep the edited shape in memory (the server has it now).
+        closeDrawForm(true);
         loadDrawings();
       }).catch(function () {
         showStatus("Could not save that change — is the hub still running?");
@@ -1703,7 +2395,15 @@
     }
     if (!pendingDraw) { closeDrawForm(); return; }
     var item = { id: newDrawId(), kind: pendingDraw.kind, type: type,
-                 label: label, geometry: pendingDraw.geometry };
+                 label: label, note: note, geometry: pendingDraw.geometry };
+    // A freehand stroke can be overridden to Area in the form,
+    // but a polygon needs at least 3 points — refuse it here
+    // with a plain error instead of a server 400.
+    if (item.kind === "polygon"
+        && (!item.geometry.points || item.geometry.points.length < 3)) {
+      showStatus("An area needs at least three points — pick Line instead, or sketch a closed shape.");
+      return;
+    }
     drawingsPost({ action: "add", drawing: item }).then(function () {
       pendingDraw = null;
       drawPoints = [];
@@ -1716,10 +2416,12 @@
   document.getElementById("draw-form-cancel").addEventListener("click", function () {
     // Cancel the form only: the in-progress shape is discarded,
     // but draw mode stays on so another item can be drawn at once.
+    // closeDrawForm restores the original shape; loadDrawings
+    // re-renders from the server so nothing edited lingers.
     pendingDraw = null;
     drawPoints = [];
     closeDrawForm();
-    renderDrawings();
+    loadDrawings();
   });
   drawLabel.addEventListener("keydown", function (e) {
     if (e.key === "Enter") {
@@ -1727,13 +2429,6 @@
       document.getElementById("draw-save").click();
     }
   });
-  var drawingsToggle = document.getElementById("drawings-toggle");
-  drawingsToggle.addEventListener("click", function () {
-    var collapsed = drawingsBox.classList.toggle("collapsed");
-    drawingsToggle.textContent = collapsed ? "Show" : "Hide";
-    drawingsToggle.setAttribute("aria-expanded", String(!collapsed));
-  });
-
   // -- repeaters: ham/GMRS + public MeshCore ---------------------------
   // Public infrastructure from /api/repeaters (fetched 2026-11-25):
   // 74 ham + 0 GMRS with coordinates, 996 MeshCore — 1,070 plotted
@@ -1991,12 +2686,6 @@
       btn.textContent = "Copy failed";
     }
   });
-  var repeatersToggle = document.getElementById("repeaters-toggle");
-  repeatersToggle.addEventListener("click", function () {
-    var collapsed = repeatersBox.classList.toggle("collapsed");
-    repeatersToggle.textContent = collapsed ? "Show" : "Hide";
-    repeatersToggle.setAttribute("aria-expanded", String(!collapsed));
-  });
   function loadRepeaters() {
     return fetch("/api/repeaters", { cache: "no-store" })
       .then(function (r) {
@@ -2017,6 +2706,522 @@
       });
   }
 
+  // -- aircraft: live ADS-B (bug-log item 37) -----------------------
+  // The RTL-SDR on 1090 MHz, decoded in pure Python (adsb.py) and
+  // served at /api/aircraft. Like repeaters this is public
+  // broadcast data, so a shared (hotspot) client gets the panel
+  // and the layer too. The panel polls every 5 s and updates the
+  // markers in place; stale tracks are dropped by the server
+  // (60 s), so the map never shows a stale track as live. When
+  // the receiver is down (no library / no device / no signal) the
+  // panel shows the honest reason, never an error and never a
+  // stale list. The marker colour is the hub accent (#AAB8ED, a
+  // palette colour); the triangle shape, not the colour, is what
+  // sets a live aircraft apart from the repeater circles.
+  var AIRCRAFT_COLOR = "#AAB8ED";
+  var aircraft = [];
+  var aircraftByIcao = {};
+  var aircraftState = null;
+  var aircraftHidden = false;
+  var aircraftPopup = null;
+  var aircraftList = document.getElementById("aircraft-list");
+  var aircraftEmpty = document.getElementById("aircraft-empty");
+  var aircraftFoot = document.getElementById("aircraft-foot");
+  var aircraftStatus = document.getElementById("aircraft-status");
+  var aircraftToggle = document.getElementById("aircraft-toggle");
+
+  // The marker: a triangle (an arrowhead) pointing up (heading 0
+  // = north), drawn on a canvas and registered as a MapLibre
+  // image, so the symbol layer can rotate it to the heading.
+  // Triangles read differently from the repeater circles, so a
+  // live aircraft is never mistaken for a static repeater.
+  function addAircraftImage() {
+    if (!map.isStyleLoaded() || map.hasImage("aircraft-plane")) return;
+    var c = document.createElement("canvas");
+    c.width = 32; c.height = 32;
+    var ctx = c.getContext("2d");
+    ctx.beginPath();
+    ctx.moveTo(16, 2);
+    ctx.lineTo(27, 27);
+    ctx.lineTo(16, 21);
+    ctx.lineTo(5, 27);
+    ctx.closePath();
+    ctx.fillStyle = AIRCRAFT_COLOR;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#111726";
+    ctx.stroke();
+    map.addImage("aircraft-plane", ctx.getImageData(0, 0, 32, 32));
+  }
+  function addAircraftLayers() {
+    if (!map.isStyleLoaded()) return;
+    addAircraftImage();
+    if (map.getSource("aircraft-src")) return;
+    map.addSource("aircraft-src", { type: "geojson",
+      data: { type: "FeatureCollection", features: [] } });
+    map.addLayer({ id: "aircraft-points", type: "symbol", source: "aircraft-src",
+      layout: { "icon-image": "aircraft-plane",
+                "icon-rotate": ["coalesce", ["get", "heading"], 0],
+                "icon-allow-overlap": true,
+                "icon-size": 1 } });
+  }
+  function aircraftFeature(a) {
+    return { type: "Feature",
+             properties: { icao: a.icao,
+                           callsign: a.callsign || "",
+                           heading: (typeof a.heading_deg === "number" ? a.heading_deg : 0) },
+             geometry: { type: "Point", coordinates: [a.lon, a.lat] } };
+  }
+  function aircraftPlottable(a) {
+    return typeof a.lat === "number" && typeof a.lon === "number";
+  }
+  function updateAircraftLayers() {
+    if (!map.isStyleLoaded()) return;
+    addAircraftLayers();
+    var src = map.getSource("aircraft-src");
+    if (!src) return;
+    src.setData({ type: "FeatureCollection",
+                  features: aircraft.filter(aircraftPlottable).map(aircraftFeature) });
+  }
+  function applyAircraftVisibility() {
+    if (!map.isStyleLoaded() || !map.getLayer("aircraft-points")) return;
+    map.setLayoutProperty("aircraft-points", "visibility",
+      aircraftHidden ? "none" : "visible");
+  }
+  function aircraftRowLabel(a) {
+    var name = a.callsign || a.icao;
+    var alt = (typeof a.altitude_ft === "number") ? a.altitude_ft.toLocaleString() + " ft" : "";
+    var spd = (typeof a.speed_kt === "number") ? a.speed_kt + " kt" : "";
+    return name + (alt ? " · " + alt : "") + (spd ? " · " + spd : "");
+  }
+  function renderAircraftList() {
+    aircraftList.innerHTML = "";
+    var shown = aircraft.filter(aircraftPlottable).slice().sort(function (x, y) {
+      return (x.callsign || x.icao).localeCompare(y.callsign || y.icao);
+    });
+    aircraftEmpty.hidden = shown.length > 0;
+    if (!shown.length) {
+      if (aircraftState && aircraftState.connected) {
+        aircraftEmpty.textContent = "No aircraft heard yet — receiving on 1090 MHz.";
+      } else if (aircraftState && aircraftState.reason) {
+        aircraftEmpty.textContent = aircraftState.reason;
+      } else {
+        aircraftEmpty.textContent = "No aircraft heard yet.";
+      }
+    }
+    shown.forEach(function (a) {
+      var row = document.createElement("div");
+      row.className = "drawrow";
+      var dot = document.createElement("span");
+      dot.className = "dot";
+      dot.style.background = AIRCRAFT_COLOR;
+      var info = document.createElement("button");
+      info.type = "button";
+      info.className = "draw-info";
+      info.textContent = aircraftRowLabel(a);
+      info.addEventListener("click", function () { flyToAircraft(a); });
+      row.appendChild(dot);
+      row.appendChild(info);
+      aircraftList.appendChild(row);
+    });
+    var n = aircraft.length;
+    aircraftFoot.textContent = n
+      ? ("Showing " + shown.length + " of " + n + " aircraft"
+         + (aircraft.length - shown.length > 0
+            ? " (" + (aircraft.length - shown.length) + " without a position yet)" : "")
+         + " · positions from ADS-B on 1090 MHz.")
+      : "";
+  }
+  function renderAircraftStatus() {
+    if (!aircraftState) {
+      aircraftStatus.textContent = "Loading aircraft…";
+      return;
+    }
+    if (aircraftState.connected) {
+      var n = (aircraftState.aircraft || []).length;
+      aircraftStatus.textContent = aircraftState.state === "no_signal"
+        ? aircraftState.reason
+        : ("Receiving ADS-B on 1090 MHz · " + n + " aircraft tracked.");
+    } else {
+      aircraftStatus.textContent = aircraftState.reason || "ADS-B receiver is not available.";
+    }
+  }
+  function renderAircraft() {
+    updateAircraftLayers();
+    applyAircraftVisibility();
+    renderAircraftStatus();
+    renderAircraftList();
+  }
+  function aircraftAge(a) {
+    if (typeof a.age_s !== "number") return "just now";
+    if (a.age_s < 5) return "just now";
+    if (a.age_s < 60) return Math.round(a.age_s) + " s ago";
+    return Math.round(a.age_s / 60) + " min ago";
+  }
+  // Detail card. Every data field goes through esc(): callsigns
+  // are outside data (they come off the air), and the popup is
+  // an innerHTML sink.
+  function aircraftCardHtml(a) {
+    var html = "<div class='rep-card'><h4>" + esc(a.callsign || a.icao) + "</h4>"
+      + "<div>ICAO " + esc(a.icao) + "</div>";
+    if (typeof a.altitude_ft === "number") {
+      html += "<div>Altitude " + esc(a.altitude_ft.toLocaleString()) + " ft</div>";
+    }
+    if (typeof a.speed_kt === "number") {
+      html += "<div>Speed " + esc(a.speed_kt) + " kt</div>";
+    }
+    if (typeof a.heading_deg === "number") {
+      html += "<div>Heading " + esc(a.heading_deg) + "°</div>";
+    }
+    if (typeof a.vertical_rate_fpm === "number") {
+      html += "<div>Vertical rate " + esc(a.vertical_rate_fpm) + " fpm</div>";
+    }
+    html += "<div>Last seen " + esc(aircraftAge(a)) + "</div></div>";
+    return html;
+  }
+  function openAircraftCard(a) {
+    if (aircraftPopup) aircraftPopup.remove();
+    if (!aircraftPlottable(a)) return;
+    aircraftPopup = new maplibregl.Popup({ closeButton: true, maxWidth: "320px" })
+      .setLngLat([a.lon, a.lat]).setHTML(aircraftCardHtml(a)).addTo(map);
+  }
+  function flyToAircraft(a) {
+    if (!aircraftPlottable(a)) return;
+    map.flyTo({ center: [a.lon, a.lat], zoom: Math.max(map.getZoom(), 10),
+                duration: 400, essential: true });
+    openAircraftCard(a);
+  }
+  aircraftToggle.addEventListener("click", function () {
+    aircraftHidden = !aircraftHidden;
+    aircraftToggle.setAttribute("aria-pressed", String(!aircraftHidden));
+    aircraftToggle.textContent = aircraftHidden ? "Show" : "Hide";
+    applyAircraftVisibility();
+  });
+  // Aircraft point click opens the card. Pin/draw mode owns the
+  // map click while it is on, so this stands aside then. (A
+  // separate handler from the repeater one: it only queries the
+  // aircraft layer, so the two never fight over a click.)
+  map.on("click", function (e) {
+    if (drawMode || pinMode) return;
+    if (!map.getLayer("aircraft-points")) return;
+    var points = map.queryRenderedFeatures(e.point, { layers: ["aircraft-points"] });
+    if (points.length) {
+      var a = aircraftByIcao[points[0].properties.icao];
+      if (a) openAircraftCard(a);
+    }
+  });
+  // Poll every 5 s (a chained timeout, not an interval, so a slow
+  // fetch cannot pile up). The first call runs at page load.
+  function loadAircraft() {
+    fetch("/api/aircraft", { cache: "no-store" })
+      .then(function (r) {
+        if (!r.ok) throw new Error("aircraft fetch failed");
+        return r.json();
+      })
+      .then(function (data) {
+        aircraftState = data;
+        aircraft = Array.isArray(data.aircraft) ? data.aircraft : [];
+        aircraftByIcao = {};
+        aircraft.forEach(function (a) { aircraftByIcao[a.icao] = a; });
+        renderAircraft();
+      })
+      .catch(function () {
+        aircraftStatus.textContent = "Could not load aircraft from the hub.";
+        aircraftEmpty.hidden = false;
+        aircraftEmpty.textContent = "Could not load aircraft from the hub.";
+      })
+      .then(function () { setTimeout(loadAircraft, 5000); });
+  }
+
+  // -- drones: live Remote ID (bug-log item 38) -----------------------
+  // Bluetooth Low Energy advertisements (ASTM F3411), decoded in
+  // pure Python (remoteid.py) and served at /api/drones. Like
+  // aircraft this is public broadcast data, so a shared (hotspot)
+  // client gets the panel and the layer too. The panel polls every
+  // 5 s and updates the markers in place; stale tracks are dropped
+  // by the server (60 s), so the map never shows a stale track as
+  // live. When the receiver is down (no library / no adapter / no
+  // signal) the panel shows the honest reason, never an error and
+  // never a stale list. The marker colour is a palette colour
+  // (#4AA3FF, the water blue — not orange, not yellow/amber, and
+  // distinct from the aircraft accent #AAB8ED); the diamond shape,
+  // not the colour, is what sets a live drone apart from both the
+  // aircraft triangles and the repeater circles. Drones are small,
+  // low and slow, so the panel and the card use metres and m/s.
+  var DRONE_COLOR = "#4AA3FF";
+  var drones = [];
+  var dronesById = {};
+  var dronesState = null;
+  var dronesHidden = false;
+  var dronesPopup = null;
+  var dronesList = document.getElementById("drones-list");
+  var dronesEmpty = document.getElementById("drones-empty");
+  var dronesFoot = document.getElementById("drones-foot");
+  var dronesStatus = document.getElementById("drones-status");
+  var dronesToggle = document.getElementById("drones-toggle");
+
+  // The marker: a diamond (a square stood on one corner), drawn
+  // on a canvas and registered as a MapLibre image. It is not
+  // rotated to the heading — a diamond reads the same at any
+  // rotation, so the heading lives in the list row and the card
+  // instead. Diamonds read differently from both the aircraft
+  // triangles and the repeater circles, so a live drone is never
+  // mistaken for either.
+  function addDroneImage() {
+    if (!map.isStyleLoaded() || map.hasImage("drone-diamond")) return;
+    var c = document.createElement("canvas");
+    c.width = 32; c.height = 32;
+    var ctx = c.getContext("2d");
+    ctx.beginPath();
+    ctx.moveTo(16, 3);
+    ctx.lineTo(29, 16);
+    ctx.lineTo(16, 29);
+    ctx.lineTo(3, 16);
+    ctx.closePath();
+    ctx.fillStyle = DRONE_COLOR;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#111726";
+    ctx.stroke();
+    map.addImage("drone-diamond", ctx.getImageData(0, 0, 32, 32));
+  }
+  function addDroneLayers() {
+    if (!map.isStyleLoaded()) return;
+    addDroneImage();
+    if (map.getSource("drones-src")) return;
+    map.addSource("drones-src", { type: "geojson",
+      data: { type: "FeatureCollection", features: [] } });
+    map.addLayer({ id: "drones-points", type: "symbol", source: "drones-src",
+      layout: { "icon-image": "drone-diamond",
+                "icon-allow-overlap": true,
+                "icon-size": 1 } });
+  }
+  function droneFeature(d) {
+    return { type: "Feature",
+             properties: { id: d.id,
+                           uas_id: d.uas_id || "" },
+             geometry: { type: "Point", coordinates: [d.lon, d.lat] } };
+  }
+  function dronePlottable(d) {
+    return typeof d.lat === "number" && typeof d.lon === "number";
+  }
+  function updateDroneLayers() {
+    if (!map.isStyleLoaded()) return;
+    addDroneLayers();
+    var src = map.getSource("drones-src");
+    if (!src) return;
+    src.setData({ type: "FeatureCollection",
+                  features: drones.filter(dronePlottable).map(droneFeature) });
+  }
+  function applyDroneVisibility() {
+    if (!map.isStyleLoaded() || !map.getLayer("drones-points")) return;
+    map.setLayoutProperty("drones-points", "visibility",
+      dronesHidden ? "none" : "visible");
+  }
+  // The source label for a drone's transport, shared by the
+  // row tag, the detail card, and the footer (one place, so
+  // the three cannot drift apart): BLE, Wi-Fi, or BLE + Wi-Fi.
+  function droneSourceLabel(source) {
+    if (source === "wifi") return "Wi-Fi";
+    if (source === "ble+wifi") return "BLE + Wi-Fi";
+    return "BLE";
+  }
+  function droneRowLabel(d) {
+    var name = d.uas_id || d.id;
+    var alt = (typeof d.altitude_m === "number") ? d.altitude_m + " m" : "";
+    var spd = (typeof d.speed_ms === "number") ? d.speed_ms + " m/s" : "";
+    // The source tag: Wi-Fi drones (and drones heard on both
+    // transports) are tagged, so the two receivers are
+    // distinguishable at a glance. BLE drones carry no tag —
+    // they are the original case.
+    var src = "";
+    if (d.source === "wifi") {
+      src = " · Wi-Fi";
+    } else if (d.source === "ble+wifi") {
+      src = " · BLE + Wi-Fi";
+    }
+    return name + (alt ? " · " + alt : "") + (spd ? " · " + spd : "") + src;
+  }
+  function renderDronesList() {
+    dronesList.innerHTML = "";
+    var shown = drones.filter(dronePlottable).slice().sort(function (x, y) {
+      return (x.uas_id || x.id).localeCompare(y.uas_id || y.id);
+    });
+    dronesEmpty.hidden = shown.length > 0;
+    if (!shown.length) {
+      if (dronesState && dronesState.connected) {
+        dronesEmpty.textContent = "No drones heard yet — receiving Remote ID over Bluetooth.";
+      } else if (dronesState && dronesState.reason) {
+        dronesEmpty.textContent = dronesState.reason;
+      } else {
+        dronesEmpty.textContent = "No drones heard yet.";
+      }
+    }
+    shown.forEach(function (d) {
+      var row = document.createElement("div");
+      row.className = "drawrow";
+      var dot = document.createElement("span");
+      dot.className = "dot";
+      dot.style.background = DRONE_COLOR;
+      var info = document.createElement("button");
+      info.type = "button";
+      info.className = "draw-info";
+      info.textContent = droneRowLabel(d);
+      info.addEventListener("click", function () { flyToDrone(d); });
+      row.appendChild(dot);
+      row.appendChild(info);
+      dronesList.appendChild(row);
+    });
+    var n = drones.length;
+    var wifiN = drones.filter(function (d) {
+      return d.source === "wifi" || d.source === "ble+wifi";
+    }).length;
+    dronesFoot.textContent = n
+      ? ("Showing " + shown.length + " of " + n + " drones"
+         + (drones.length - shown.length > 0
+            ? " (" + (drones.length - shown.length) + " without a position yet)" : "")
+         + " · positions from Remote ID."
+         + (wifiN > 0 ? " · " + wifiN + " via Wi-Fi." : ""))
+      : "";
+  }
+  function renderDronesStatus() {
+    if (!dronesState) {
+      dronesStatus.textContent = "Loading drones…";
+      return;
+    }
+    var text;
+    if (dronesState.connected) {
+      var n = (dronesState.drones || []).length;
+      text = dronesState.state === "no_signal"
+        ? dronesState.reason
+        : ("Receiving Remote ID over Bluetooth · " + n + " drones tracked.");
+    } else {
+      text = dronesState.reason || "Remote ID receiver is not available.";
+    }
+    // The Wi-Fi receiver's state, always on the same line: the
+    // two receivers are independent, so one can be receiving
+    // while the other is down (a down BLE link must not hide
+    // a working Wi-Fi receiver).
+    var w = dronesState.wifi;
+    if (w) {
+      if (w.connected) {
+        text += " Wi-Fi: receiving"
+          + (w.monitor === false ? " (not monitor mode)" : "")
+          + (typeof w.channel === "number" ? " · ch " + w.channel : "") + ".";
+      } else if (w.state === "no_device") {
+        text += " Wi-Fi: no interface configured.";
+      } else if (w.state === "no_library") {
+        text += " Wi-Fi: scapy not installed.";
+      } else if (w.state === "no_signal") {
+        text += " Wi-Fi: no signal.";
+      } else {
+        text += " Wi-Fi: " + (w.reason || w.state) + ".";
+      }
+    }
+    dronesStatus.textContent = text;
+  }
+  function renderDrones() {
+    updateDroneLayers();
+    applyDroneVisibility();
+    renderDronesStatus();
+    renderDronesList();
+  }
+  function droneAge(d) {
+    if (typeof d.age_s !== "number") return "just now";
+    if (d.age_s < 5) return "just now";
+    if (d.age_s < 60) return Math.round(d.age_s) + " s ago";
+    return Math.round(d.age_s / 60) + " min ago";
+  }
+  // Detail card. Every data field goes through esc(): serials and
+  // operator IDs are outside data (they come off the air), and
+  // the popup is an innerHTML sink.
+  function droneCardHtml(d) {
+    var html = "<div class='rep-card'><h4>" + esc(d.uas_id || d.id) + "</h4>";
+    if (d.uas_id) {
+      html += "<div>Serial " + esc(d.uas_id) + "</div>";
+    }
+    html += "<div>ID " + esc(d.id) + "</div>";
+    // The source: BLE (the original case), Wi-Fi, or
+    // BLE + Wi-Fi when the same drone is heard on both.
+    html += "<div>Source " + esc(droneSourceLabel(d.source)) + "</div>";
+    if (typeof d.lat === "number" && typeof d.lon === "number") {
+      html += "<div>Position " + esc(d.lat.toFixed(5)) + ", " + esc(d.lon.toFixed(5)) + "</div>";
+    }
+    if (typeof d.altitude_m === "number") {
+      html += "<div>Altitude " + esc(d.altitude_m) + " m</div>";
+    }
+    if (typeof d.speed_ms === "number") {
+      html += "<div>Speed " + esc(d.speed_ms) + " m/s</div>";
+    }
+    if (typeof d.heading_deg === "number") {
+      html += "<div>Heading " + esc(d.heading_deg) + "°</div>";
+    }
+    if (typeof d.vertical_speed_ms === "number") {
+      html += "<div>Vertical speed " + esc(d.vertical_speed_ms) + " m/s</div>";
+    }
+    if (typeof d.operator_lat === "number" && typeof d.operator_lon === "number") {
+      html += "<div>Operator " + esc(d.operator_lat.toFixed(5)) + ", " + esc(d.operator_lon.toFixed(5)) + "</div>";
+    }
+    if (d.operator_id) {
+      html += "<div>Operator ID " + esc(d.operator_id) + "</div>";
+    }
+    html += "<div>Last seen " + esc(droneAge(d)) + "</div></div>";
+    return html;
+  }
+  function openDroneCard(d) {
+    if (dronesPopup) dronesPopup.remove();
+    if (!dronePlottable(d)) return;
+    dronesPopup = new maplibregl.Popup({ closeButton: true, maxWidth: "320px" })
+      .setLngLat([d.lon, d.lat]).setHTML(droneCardHtml(d)).addTo(map);
+  }
+  function flyToDrone(d) {
+    if (!dronePlottable(d)) return;
+    map.flyTo({ center: [d.lon, d.lat], zoom: Math.max(map.getZoom(), 14),
+                duration: 400, essential: true });
+    openDroneCard(d);
+  }
+  dronesToggle.addEventListener("click", function () {
+    dronesHidden = !dronesHidden;
+    dronesToggle.setAttribute("aria-pressed", String(!dronesHidden));
+    dronesToggle.textContent = dronesHidden ? "Show" : "Hide";
+    applyDroneVisibility();
+  });
+  // Drone point click opens the card. Pin/draw mode owns the
+  // map click while it is on, so this stands aside then. (A
+  // separate handler from the aircraft one: it only queries the
+  // drones layer, so the two never fight over a click.)
+  map.on("click", function (e) {
+    if (drawMode || pinMode) return;
+    if (!map.getLayer("drones-points")) return;
+    var points = map.queryRenderedFeatures(e.point, { layers: ["drones-points"] });
+    if (points.length) {
+      var d = dronesById[points[0].properties.id];
+      if (d) openDroneCard(d);
+    }
+  });
+  // Poll every 5 s (a chained timeout, not an interval, so a slow
+  // fetch cannot pile up). The first call runs at page load.
+  function loadDrones() {
+    fetch("/api/drones", { cache: "no-store" })
+      .then(function (r) {
+        if (!r.ok) throw new Error("drones fetch failed");
+        return r.json();
+      })
+      .then(function (data) {
+        dronesState = data;
+        drones = Array.isArray(data.drones) ? data.drones : [];
+        dronesById = {};
+        drones.forEach(function (d) { dronesById[d.id] = d; });
+        renderDrones();
+      })
+      .catch(function () {
+        dronesStatus.textContent = "Could not load drones from the hub.";
+        dronesEmpty.hidden = false;
+        dronesEmpty.textContent = "Could not load drones from the hub.";
+      })
+      .then(function () { setTimeout(loadDrones, 5000); });
+  }
+
   // -- draw interaction -------------------------------------------------
   function setDrawTool(tool) {
     drawTool = tool;
@@ -2034,6 +3239,8 @@
       showStatus("Draw mode — click the map to place a marker.");
     } else if (tool === "circle") {
       showStatus("Draw mode — click the centre, then click a second point to set the radius.");
+    } else if (tool === "freehand") {
+      showStatus("Freehand — drag a finger or stylus to sketch. Release to finish.");
     } else {
       showStatus("Draw mode — click to add points, then Done (or Enter) to finish. Esc cancels.");
     }
@@ -2072,6 +3279,8 @@
   document.getElementById("draw-done").addEventListener("click", finishDraw);
   document.getElementById("draw-cancel").addEventListener("click", exitDrawMode);
   function handleDrawClick(lngLat) {
+    // Freehand is a drag, not a click — the drag handlers own it.
+    if (drawTool === "freehand") return;
     // While the label/type form is open, the shape is finished —
     // map clicks must not append vertices (or replace the pending
     // marker) underneath it.
@@ -2096,7 +3305,8 @@
           return;
         }
         pendingDraw = { kind: "circle",
-                        geometry: { lat: c[0], lon: c[1], radius_m: Math.round(r) } };
+                        geometry: { lat: c[0], lon: c[1],
+                                    radius_m: Math.max(1, Math.min(100000, Math.round(r))) } };
         drawPoints = [];
         renderDrawings();
         openDrawForm(null);
@@ -2110,6 +3320,9 @@
   }
   function finishDraw() {
     if (!pendingDraw || !drawTool) return;
+    // The form is already open for this shape — Done/Enter must
+    // not re-open it (openDrawForm clears the label/type/note).
+    if (!drawForm.hidden) return;
     if (drawTool === "line" && drawPoints.length < 2) {
       showStatus("Draw mode — a line needs at least two points.");
       return;
@@ -2119,6 +3332,45 @@
       return;
     }
     openDrawForm(null);
+  }
+  // -- freehand (item 24): drag a finger or stylus to sketch. --
+  // A drag records points (pre-thinned to 3 m); on release the
+  // path is simplified (Douglas-Peucker) and becomes a Line, or
+  // an Area if it closes back near its start. The form offers a
+  // Line/Area override. Drag-pan is already off in draw mode, so
+  // a touch drag draws instead of panning.
+  var freehandPoints = [];
+  var freehandActive = false;
+  function startFreehand(lngLat) {
+    freehandActive = true;
+    freehandPoints = [[lngLat.lat, lngLat.lng]];
+    pendingDraw = { kind: "line", geometry: { points: freehandPoints.slice() } };
+    updateDrawLayers();
+    showStatus("Freehand — drag to sketch. Release to finish.");
+  }
+  function addFreehandPoint(lngLat) {
+    if (!freehandActive) return;
+    var last = freehandPoints[freehandPoints.length - 1];
+    if (last && haversineKm(last[0], last[1], lngLat.lat, lngLat.lng) * 1000 < 3) return;
+    freehandPoints.push([lngLat.lat, lngLat.lng]);
+    pendingDraw = { kind: "line", geometry: { points: freehandPoints.slice() } };
+    updateDrawLayers();
+  }
+  function finishFreehand() {
+    if (!freehandActive) return;
+    freehandActive = false;
+    var pts = simplifyPoints(freehandPoints, 5);
+    freehandPoints = [];
+    if (pts.length < 2) {
+      pendingDraw = null;
+      updateDrawLayers();
+      hideStatus();
+      return;
+    }
+    pendingDraw = { kind: freehandKind(pts), geometry: { points: pts }, fromFreehand: true };
+    updateDrawLayers();
+    openDrawForm(null);
+    hideStatus();
   }
   // Circle radius preview: while the centre is picked, the ring
   // follows the mouse so the radius is visible before committing.
@@ -2151,10 +3403,73 @@
   });
 
   map.on("click", function (e) {
+    // Shape editing (item 23): a plain click on a line adds a
+    // vertex; a click that ended a handle drag does nothing.
+    if (shapeEdit) {
+      if (!didDrag) addShapeVertex(e);
+      didDrag = false;
+      return;
+    }
     if (drawMode && drawTool) { handleDrawClick(e.lngLat); return; }
     if (!pinMode) return;
     addPin(e.lngLat.lat, e.lngLat.lng, "");
     hideStatus();
+  });
+  // Shape-edit dragging (item 23) and freehand (item 24): mouse
+  // and touch. A drag that starts on a handle moves that handle;
+  // a drag with the Freehand tool sketches. Drag-pan is off in
+  // both modes, so the map does not pan instead.
+  map.on("mousedown", function (e) {
+    // Freehand starts a stroke — only while the form is hidden
+    // (a finished shape has the form open, and shape editing
+    // owns the drag then).
+    if (drawMode && drawTool === "freehand" && drawForm.hidden) {
+      startFreehand(e.lngLat);
+      return;
+    }
+    if (!shapeEdit) return;
+    var props = shapeHandleAt(e.point);
+    if (!props) return;
+    draggingHandle = props;
+    didDrag = false;
+    if (e.originalEvent) e.originalEvent.preventDefault();
+  });
+  map.on("mousemove", function (e) {
+    if (freehandActive) { addFreehandPoint(e.lngLat); return; }
+    if (!draggingHandle) return;
+    didDrag = true;
+    applyHandleDrag(e.lngLat);
+  });
+  map.on("mouseup", function () {
+    if (freehandActive) { finishFreehand(); return; }
+    draggingHandle = null;
+  });
+  map.on("touchstart", function (e) {
+    if (drawMode && drawTool === "freehand" && drawForm.hidden && e.points && e.points.length) {
+      startFreehand(e.lngLat);
+      if (e.originalEvent) e.originalEvent.preventDefault();
+      return;
+    }
+    if (!shapeEdit || !e.points || !e.points.length) return;
+    var props = shapeHandleAt(e.points[0]);
+    if (!props) return;
+    draggingHandle = props;
+    didDrag = false;
+    if (e.originalEvent) e.originalEvent.preventDefault();
+  });
+  map.on("touchmove", function (e) {
+    if (freehandActive) { addFreehandPoint(e.lngLat); return; }
+    if (!draggingHandle) return;
+    didDrag = true;
+    applyHandleDrag(e.lngLat);
+  });
+  map.on("touchend", function () {
+    if (freehandActive) { finishFreehand(); return; }
+    draggingHandle = null;
+  });
+  map.on("dblclick", function (e) {
+    if (!shapeEdit) return;
+    removeShapeVertex(e);
   });
 
   // A street address for the offline address index: a house number,
@@ -2272,16 +3587,33 @@
     mk1Pins.sync().then(loadPins).catch(loadPins);
     loadDrawings();
   } else {
+    // Shared client: hide the household panels and their tabs
+    // (item 21); Repeaters and Aircraft (public) are the tabs
+    // left, so select Repeaters. The panels keep their inline
+    // display:none as the second layer — showPanel refuses a
+    // hidden tab.
+    ["pins", "directions-panel", "drawings"].forEach(function (id) {
+      var tab = document.querySelector('#side-tabs [data-panel="' + id + '"]');
+      if (tab) tab.style.display = "none";
+    });
     pinsBox.style.display = "none";
     pinBtn.style.display = "none";
     dirPanel.style.display = "none";
     drawingsBox.style.display = "none";
     drawModeBtn.style.display = "none";
+    showPanel("repeaters");
   }
   // Repeaters are public infrastructure, not household data, so the
   // layer loads for every client — localhost and shared alike — and
   // the panel above is never hidden here, unlike pins/drawings.
   loadRepeaters();
+  // Aircraft are public broadcast data too, so the layer loads
+  // for every client as well; the panel shows the receiver state
+  // honestly (no library / no device / no signal) when it is down.
+  loadAircraft();
+  // Drones are public broadcast data too (Remote ID over
+  // Bluetooth), so the layer loads for every client as well.
+  loadDrones();
   window.addEventListener("storage", event => {
     if (!localMapPage) return;
     if (!event.key || event.key === mk1Pins.key) loadPins();

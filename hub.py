@@ -97,6 +97,29 @@ except ImportError:
     FIRST_POLL_WAIT = 3.0
     MeshCoreLink = None
 try:
+    from adsb import ADSBLink, FIRST_POLL_WAIT as ADSB_FIRST_POLL_WAIT  # noqa: E402  (optional ADS-B receiver)
+except Exception:  # noqa: BLE001 - a broken library (e.g. a stale DLL raising AttributeError) must not kill the hub
+    ADSBLink = None
+    ADSB_FIRST_POLL_WAIT = 3.0
+try:
+    from remoteid import FIRST_POLL_WAIT as REMOTEID_FIRST_POLL_WAIT  # noqa: E402  (optional Remote ID receiver)
+    from remoteid import DroneTracker as _DroneTracker  # noqa: E402
+    from remoteid import RemoteIDLink  # noqa: E402
+except Exception:  # noqa: BLE001 - a broken library must not kill the hub (same as the ADS-B receiver)
+    RemoteIDLink = None
+    _DroneTracker = None
+    REMOTEID_FIRST_POLL_WAIT = 3.0
+try:
+    from wifirid import WiFiRIDLink  # noqa: E402  (optional Wi-Fi Remote ID receiver)
+except Exception:  # noqa: BLE001 - a broken library must not kill the hub (same as the ADS-B receiver)
+    WiFiRIDLink = None
+try:
+    from power_calc import DEVICE_LIBRARY, PowerStore, calculate_power  # noqa: E402  (power management calculator)
+except ImportError:
+    DEVICE_LIBRARY = []
+    PowerStore = None
+    calculate_power = None
+try:
     import routing as routing_mod  # noqa: E402  (stdlib-only road router)
     from routing import NoRouteError as _NoRouteError  # noqa: E402
     from routing import RouteTimeoutError as _RouteTimeoutError  # noqa: E402
@@ -670,6 +693,69 @@ class Hub:
         if MeshCoreLink is not None:
             self.meshcore_link = MeshCoreLink(
                 port=config.get("meshcore_port") or None, log=_log)
+        # ADS-B receiver link (adsb.py): the RTL-SDR on 1090 MHz,
+        # decoded in pure Python (pyrtlsdr + pyModeS) and plotted
+        # on the map. The link is optional — a hub without the
+        # libraries or without a device still starts; the endpoint
+        # reports no_library / no_device with a reason. Created
+        # once per Hub (a config reload must not start a second
+        # receiver thread). Auto-started on hub launch: the
+        # receiver runs from startup when the library + device
+        # are present. The device index is overridable in config
+        # ("adsb_device") so tests can point it at a fake; the
+        # laptop has one dongle, so it is 0.
+        if getattr(self, "adsb_link", None) is None:
+            self.adsb_link = None
+            if ADSBLink is not None:
+                try:
+                    _adsb_device = int(config.get("adsb_device") or 0)
+                except (TypeError, ValueError):
+                    _adsb_device = 0
+                self.adsb_link = ADSBLink(
+                    device_index=_adsb_device, log=_log)
+                self.adsb_link.start()
+        # Remote ID receiver links (remoteid.py + wifirid.py):
+        # Bluetooth Low Energy advertisements and Wi-Fi beacons
+        # (ASTM F3411), decoded in pure Python and plotted on the
+        # map. The links are optional — a hub without the library
+        # or without the adapter still starts; the endpoint reports
+        # no_library / no_device with a reason. Created once per
+        # Hub (a config reload must not start a second scanner
+        # thread). Auto-started on hub launch: the receivers run
+        # from startup when the library + adapter are present. The
+        # two links share ONE DroneTracker, so a drone heard on
+        # both transports merges by serial into one record. The
+        # Wi-Fi link needs a configured interface (config
+        # "wifi_rid_interface") — there is no auto-pick, because
+        # the laptop's built-in Wi-Fi cannot do monitor mode on
+        # Windows and would silently capture nothing.
+        if getattr(self, "_drone_tracker", None) is None:
+            self._drone_tracker = None
+            if _DroneTracker is not None:
+                self._drone_tracker = _DroneTracker()
+        if getattr(self, "remoteid_link", None) is None:
+            self.remoteid_link = None
+            if RemoteIDLink is not None:
+                self.remoteid_link = RemoteIDLink(
+                    log=_log, tracker=self._drone_tracker)
+                self.remoteid_link.start()
+        if getattr(self, "wifirid_link", None) is None:
+            self.wifirid_link = None
+            if WiFiRIDLink is not None:
+                self.wifirid_link = WiFiRIDLink(
+                    interface=config.get("wifi_rid_interface") or "",
+                    tracker=self._drone_tracker, log=_log)
+                self.wifirid_link.start()
+        # Server-side power setup store (power_calc.py): same pattern
+        # as pins/drawings — the hub is the source of truth for the
+        # household's power setup, so it survives a browser clear and
+        # a laptop restart. The path is overridable in config
+        # ("power_db") so tests can point it at a throwaway file;
+        # otherwise power.db next to hub.py.
+        _power_db = config.get("power_db", "power.db") or "power.db"
+        if not os.path.isabs(_power_db):
+            _power_db = os.path.join(BASE_DIR, _power_db)
+        self.power_store = PowerStore(_power_db) if PowerStore is not None else None
         self._status_cache = None
         self._shared_status_cache = None
         self._library_roots_cache = None
@@ -1072,6 +1158,125 @@ class Hub:
             state["nearby_repeaters"] = []
         return state
 
+    def aircraft(self):
+        """Live ADS-B aircraft for the map layer (bug-log item 37).
+
+        Public broadcast data — aircraft announce themselves on
+        1090 MHz — so the handler serves this to hotspot clients
+        too, like /api/repeaters: no localhost gate. Never a fake
+        aircraft list: with no library, no device, or no signal
+        the snapshot says so with a reason, and the aircraft list
+        is empty. The snapshot never blocks on the radio.
+        """
+        # The link is None only when adsb.py itself failed to
+        # import — which is a missing-library state, not a seventh
+        # state: the endpoint reports no_library (the same state
+        # the link reports when pyrtlsdr/pyModeS/numpy is absent),
+        # so the map panel and the deploy verify step both see
+        # one of the six documented states.
+        if getattr(self, "adsb_link", None) is None:
+            return {"connected": False, "state": "no_library",
+                    "reason": "The ADS-B receiver module (adsb.py) "
+                    "did not load — pyrtlsdr, pyModeS or numpy is "
+                    "missing (pip install pyrtlsdr pyModeS numpy).",
+                    "aircraft": [], "frames_seen": 0,
+                    "aircraft_tracked": 0, "last_frame_at": None,
+                    "updated_at": None}
+        try:
+            return self.adsb_link.snapshot(wait=ADSB_FIRST_POLL_WAIT)
+        except Exception as exc:  # noqa: BLE001 - a broken link must not 500 the UI
+            _log(f"aircraft status failed: {exc}")
+            return {"error": "Aircraft status unavailable"}
+
+    def drones(self):
+        """Live Remote ID drones for the map layer (bug-log items
+        38 + 42).
+
+        Public broadcast data — drones announce themselves over
+        Bluetooth Remote ID and Wi-Fi Remote ID — so the handler
+        serves this to hotspot clients too, like /api/repeaters
+        and /api/aircraft: no localhost gate. Never a fake drone
+        list: with no library, no adapter, or no signal the
+        snapshot says so with a reason, and the drone list is
+        empty. The snapshot never blocks on the radio.
+
+        The top level is the Bluetooth link's state (the existing
+        API shape is unchanged for BLE-only clients). The "wifi"
+        sub-object carries the Wi-Fi link's state, and the drones
+        list merges both transports (deduped by (source, id), so
+        the merge works whether the two links share one tracker
+        or not — the shared tracker normally makes the two lists
+        identical, and the dedup collapses them to one copy).
+        """
+        # The link is None only when remoteid.py itself failed to
+        # import — which is a missing-library state, not a seventh
+        # state: the endpoint reports no_library (the same state
+        # the link reports when bleak is absent), so the map panel
+        # and the deploy verify step both see one of the six
+        # documented states.
+        if getattr(self, "remoteid_link", None) is None:
+            ble = {"connected": False, "state": "no_library",
+                   "reason": "The Remote ID receiver module "
+                   "(remoteid.py) did not load — bleak is missing "
+                   "(pip install bleak).",
+                   "drones": [], "frames_seen": 0,
+                   "drones_tracked": 0, "last_frame_at": None,
+                   "updated_at": None}
+        else:
+            try:
+                ble = self.remoteid_link.snapshot(
+                    wait=REMOTEID_FIRST_POLL_WAIT)
+            except Exception as exc:  # noqa: BLE001 - a broken link must not 500 the UI
+                _log(f"drones status failed: {exc}")
+                return {"error": "Drone status unavailable"}
+        # The Wi-Fi link is None only when wifirid.py itself
+        # failed to import — the same missing-library shape.
+        if getattr(self, "wifirid_link", None) is None:
+            wifi = {"connected": False, "state": "no_library",
+                    "reason": "The Wi-Fi Remote ID receiver module "
+                    "(wifirid.py) did not load — scapy is missing "
+                    "(pip install scapy).",
+                    "frames_total": 0, "frames_mgmt": 0,
+                    "frames_rid": 0, "channel": None,
+                    "monitor": None}
+            wifi_drones = []
+        else:
+            try:
+                wifi_snap = self.wifirid_link.snapshot(
+                    wait=REMOTEID_FIRST_POLL_WAIT)
+            except Exception as exc:  # noqa: BLE001 - a broken link must not 500 the UI
+                _log(f"wifi drones status failed: {exc}")
+                return {"error": "Drone status unavailable"}
+            wifi = wifi_snap.get("wifi") or {
+                "connected": wifi_snap.get("connected", False),
+                "state": wifi_snap.get("state", "no_library"),
+                "reason": wifi_snap.get("reason", ""),
+                "frames_total": wifi_snap.get("frames_total", 0),
+                "frames_mgmt": wifi_snap.get("frames_mgmt", 0),
+                "frames_rid": wifi_snap.get("frames_rid", 0),
+                "channel": wifi_snap.get("channel"),
+                "monitor": wifi_snap.get("monitor"),
+            }
+            wifi_drones = wifi_snap.get("drones") or []
+        # Merge the two transports' drone lists, deduped by
+        # (source, id) — the shared tracker normally makes the
+        # two lists identical, and the dedup collapses them.
+        seen = set()
+        merged = []
+        for drone in list(ble.get("drones") or []) + list(wifi_drones):
+            if not isinstance(drone, dict):
+                continue
+            key = (drone.get("source") or "", drone.get("id") or "")
+            if key in seen:
+                continue
+            seen.add(key)
+            merged.append(drone)
+        merged.sort(key=lambda d: (d.get("uas_id") or d.get("id") or ""))
+        ble["drones"] = merged
+        ble["drones_tracked"] = len(merged)
+        ble["wifi"] = wifi
+        return ble
+
     def drawings_list(self):
         """All saved drawings, from the server-side store (drawings.db)."""
         try:
@@ -1111,6 +1316,43 @@ class Hub:
             return {"drawings": self.drawing_store.list_drawings(),
                     "deleted": result["deleted"]}
         raise ValueError("Unknown drawings action (add, update, delete).")
+
+    def power_state(self):
+        """The saved power setup plus the calculated fit and runtime.
+
+        The calculation is server-side (power_calc.py, one
+        implementation) so the numbers the tile shows are the numbers
+        the store holds. A corrupt/unreadable DB surfaces as an error
+        dict (the handler turns this into a 503), never as an empty
+        setup a browser could mistake for "nothing entered" and then
+        overwrite.
+        """
+        if getattr(self, "power_store", None) is None:
+            return {"error": "Power storage unavailable"}
+        try:
+            result = calculate_power(self.power_store.load())
+            # The device library rides along so the UI populates its
+            # add-from-library list from the one source of truth.
+            result["library"] = DEVICE_LIBRARY
+            return result
+        except sqlite3.Error as exc:
+            _log(f"power state failed (sqlite): {exc}")
+            return {"error": "Power storage unavailable"}
+        except Exception as exc:  # noqa: BLE001 - a broken DB must not 500 the UI
+            _log(f"power state failed: {exc}")
+            return {"error": "Power storage unavailable"}
+
+    def power_write(self, body):
+        """POST /api/power: save a whole power setup, return the fresh
+        calculated state so the UI can re-render in one round trip.
+        Raises ValueError (400) on bad input.
+        """
+        if getattr(self, "power_store", None) is None:
+            raise ValueError("Power storage unavailable.")
+        if not isinstance(body, dict):
+            raise ValueError("A JSON object is required.")
+        self.power_store.save(body)
+        return self.power_state()
 
     def library_roots(self):
         """{rootname: dir} for the /files/ route (audit 2026-11-20).
@@ -2176,6 +2418,39 @@ def sanitize_status_for_remote(status_result):
     return out
 
 
+def _trex_label(layer_id, maxzoom):
+    """Label for an ATAK layer: the area it covers and how
+    detailed it is (2026-11-28, item 22; the source suffix the
+    first version carried was dropped — the spec prescribes
+    the labels without it). The detail level follows the
+    layer's zoom range (maxzoom 15 is the detailed z12-15
+    tiles; maxzoom 12 is the z10-12 overview). The area and
+    coverage are a per-id table (they cannot be derived from
+    a zoom range); only the detail half is zoom-derived.
+    Braintree is the default area."""
+    areas = {
+        "trex-arms-19TCG3056073516-atak-z12-15":
+            ("Braintree", "default area"),
+        "usgs-massachusetts-z12-15":
+            ("Massachusetts", "whole state"),
+        "usgs-new-england-z10-12":
+            ("New England", "all 6 states"),
+        "usgs-new-york-z12-15":
+            ("New York", "whole state"),
+        "usgs-new-jersey-z12-15":
+            ("New Jersey", "whole state"),
+        "usgs-pennsylvania-z12-15":
+            ("Pennsylvania", "whole state"),
+    }
+    name, coverage = areas.get(layer_id, (layer_id, ""))
+    detail = "detailed" if maxzoom >= 15 else "overview"
+    # An unknown layer id gets just its id + detail (no dangling
+    # ", " from an empty coverage).
+    if not coverage:
+        return "%s — %s" % (name, detail)
+    return "%s — %s, %s" % (name, coverage, detail)
+
+
 def make_handler(hub):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -2696,18 +2971,9 @@ nav {{ display:flex; flex-wrap:wrap; gap:8px 20px; margin-top:24px; }}
             trex_center. A file without usable metadata is skipped,
             except the T.REX file, which falls back to its known
             Braintree centre/bounds."""
-            labels = {
-                "trex-arms-19TCG3056073516-atak-z12-15": "Braintree (T.REX)",
-                "usgs-massachusetts-z12-15": "Massachusetts (USGS topo)",
-                "usgs-new-england-z10-12": "New England (USGS topo)",
-                "usgs-new-york-z12-15": "New York (USGS topo)",
-                "usgs-new-jersey-z12-15": "New Jersey (USGS topo)",
-                "usgs-pennsylvania-z12-15": "Pennsylvania (USGS topo)",
-            }
             layers = []
             for layer in self._trex_mbtiles():
                 info = {"id": layer["id"],
-                        "label": labels.get(layer["id"], layer["id"]),
                         "center": None, "bounds": None, "zoom": 14,
                         "minzoom": 12, "maxzoom": 15}
                 try:
@@ -2734,6 +3000,9 @@ nav {{ display:flex; flex-wrap:wrap; gap:8px 20px; margin-top:24px; }}
                     info["maxzoom"] = int(meta.get("maxzoom", info["maxzoom"]))
                 except ValueError:
                     pass
+                # Label after the zoom range is known, so the
+                # detail level follows the real range (item 22).
+                info["label"] = _trex_label(layer["id"], info["maxzoom"])
                 if info["center"] is None:
                     if layer["id"].startswith("trex-arms"):
                         info["center"] = [-71.052185, 42.19545]
@@ -3136,6 +3405,34 @@ nav {{ display:flex; flex-wrap:wrap; gap:8px 20px; margin-top:24px; }}
                     self._send_json(state, 503)
                     return
                 self._send_json(state)
+            elif parsed.path == "/api/aircraft":
+                # Live ADS-B aircraft (bug-log item 37): the
+                # RTL-SDR on 1090 MHz, decoded in pure Python.
+                # Public broadcast data, so shared (hotspot)
+                # clients get it too, like /api/repeaters — no
+                # localhost gate. The snapshot never blocks on
+                # the radio; with no library, no device, or no
+                # signal it reports that state with a reason
+                # and an empty aircraft list.
+                state = hub.aircraft()
+                if "error" in state:
+                    self._send_json(state, 503)
+                    return
+                self._send_json(state)
+            elif parsed.path == "/api/drones":
+                # Live Remote ID drones (bug-log item 38): BLE
+                # advertisements (ASTM F3411), decoded in pure
+                # Python. Public broadcast data, so shared
+                # (hotspot) clients get it too, like /api/aircraft
+                # — no localhost gate. The snapshot never blocks
+                # on the radio; with no library, no adapter, or no
+                # signal it reports that state with a reason and
+                # an empty drone list.
+                state = hub.drones()
+                if "error" in state:
+                    self._send_json(state, 503)
+                    return
+                self._send_json(state)
             elif parsed.path == "/api/inventory":
                 # Household supplies: items, days of water/food, the
                 # shopping list, and the expiry watch. Localhost-only:
@@ -3172,6 +3469,20 @@ nav {{ display:flex; flex-wrap:wrap; gap:8px 20px; margin-top:24px; }}
                     self._send_json({"error": "drawings are localhost-only"}, 403)
                     return
                 state = hub.drawings_list()
+                if "error" in state:
+                    self._send_json(state, 503)
+                    return
+                self._send_json(state)
+            elif parsed.path == "/api/power":
+                # Power management calculator (2026-11-28): the saved
+                # setup plus the calculated fit and runtime for the
+                # generator and the battery backup. Localhost-only:
+                # the household's power setup is private, like
+                # inventory and the family plan.
+                if not self._local_host():
+                    self._send_json({"error": "power is localhost-only"}, 403)
+                    return
+                state = hub.power_state()
                 if "error" in state:
                     self._send_json(state, 503)
                     return
@@ -3339,7 +3650,7 @@ nav {{ display:flex; flex-wrap:wrap; gap:8px 20px; margin-top:24px; }}
                 hub.clear_search_cache()
                 self._send_json({"cleared": True})
                 return
-            if parsed.path not in ("/api/inventory", "/api/pins", "/api/drawings", "/api/family-plan", "/api/sources", "/api/hotspot", "/api/weather/refresh"):
+            if parsed.path not in ("/api/inventory", "/api/pins", "/api/drawings", "/api/power", "/api/family-plan", "/api/sources", "/api/hotspot", "/api/weather/refresh"):
                 self.send_error(404, "not found")
                 return
             if self.headers.get_content_type() != "application/json":
@@ -3406,6 +3717,13 @@ nav {{ display:flex; flex-wrap:wrap; gap:8px 20px; margin-top:24px; }}
                 if parsed.path == "/api/drawings":
                     self._send_json(hub.drawings_write(body))
                     return
+                if parsed.path == "/api/power":
+                    result = hub.power_write(body)
+                    # Tech L7: a state() failure after a successful
+                    # write is a 503 with the clean error dict, not
+                    # a 200 carrying the error.
+                    self._send_json(result, 503 if "error" in result else 200)
+                    return
                 entry = hub.add_source(body)
             except ValueError as exc:
                 self._send_json({"error": str(exc)}, 400)
@@ -3418,6 +3736,7 @@ nav {{ display:flex; flex-wrap:wrap; gap:8px 20px; margin-top:24px; }}
                 message = ("Inventory unavailable" if parsed.path == "/api/inventory"
                            else "Pin storage unavailable" if parsed.path == "/api/pins"
                            else "Drawing storage unavailable" if parsed.path == "/api/drawings"
+                           else "Power storage unavailable" if parsed.path == "/api/power"
                            else "Database unavailable")
                 self._send_json({"error": message}, 503)
                 return

@@ -151,7 +151,11 @@ try {
 # Verify the served Command Center fetches the feed and no longer
 # carries the hardcoded line.
 try {
-    $page = curl.exe -s "$base/" --max-time 10
+    # curl.exe output arrives as one string per line; -notmatch on
+    # an array returns the non-matching LINES (always truthy), so
+    # join the page into one string before matching (2026-11-28:
+    # the same bug falsely failed deploy-power's homepage check).
+    $page = (curl.exe -s "$base/" --max-time 10) -join "`n"
     if ($page -match "radios have not arrived") {
         Write-Host "[verify] Served homepage still has the hardcoded line - check the deploy" -ForegroundColor Red
         exit 1
