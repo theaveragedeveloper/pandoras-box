@@ -3073,13 +3073,26 @@ CREATE VIRTUAL TABLE addresses_fts USING fts5(
               "DEFAULT_ZOOM = 4" in map_text
               and "39.8283" in map_text and "-98.5795" in map_text)
         # Bug 1: ATAK never goes black — the vector base map sits
-        # underneath the raster, and the zoom is clamped to the
-        # layer's range.
+        # underneath the raster. The zoom is free on ATAK (item
+        # 48): the vector underlay fills in outside the layer's
+        # range, so clamping would only stop the owner zooming
+        # out to a wider view or in past z15.
         trex_fn = map_text[map_text.find("function makeTrexStyle"):
                            map_text.find("function makeStyle")]
-        check("ATAK style has the vector base map underneath and clamps zoom",
+        check("ATAK style has the vector base map underneath and free zoom",
               "setMinZoom" in map_text and "setMaxZoom" in map_text
               and "makeVectorStyle" in trex_fn)
+        # Item 48 (2026-12-02): ATAK zoom is free — the clamp to
+        # the layer's range is gone from applyZoomLimits, so the
+        # owner can zoom out to a wider view or in past z15.
+        # Topo stays capped at 12 (raster-only, no underlay).
+        _azl = map_text[map_text.find("function applyZoomLimits"):]
+        _azl = _azl[:_azl.find("var zoomStatus")]
+        check("ATAK zoom is free (no clamp to the layer range); Topo stays capped at 12",
+              'currentStyle === "trex"' not in _azl
+              and "setMaxZoom(TOPO_MAX_ZOOM)" in _azl
+              and "setMaxZoom(22)" in _azl,
+              "ATAK zoom is still clamped")
         # Bug 1: Topo cannot zoom past its sharp tiles.
         check("Topo style caps zoom at 12",
               "setMaxZoom(TOPO_MAX_ZOOM)" in map_text
@@ -3096,6 +3109,35 @@ CREATE VIRTUAL TABLE addresses_fts USING fts5(
         check("ATAK area picker hides unless ATAK is active; zoom and range are shown",
               'id="trex-layer"' in map_text and 'id="zoom-status"' in map_text
               and "trexLayerGroup" in map_text)
+        # Item 46 (2026-12-02): the ATAK picker was always
+        # visible — .tb-group sets display:inline-flex, which
+        # beats the [hidden] attribute's default display:none.
+        # A hidden toolbar group must actually hide.
+        check("hidden toolbar group actually hides (ATAK picker only shows for ATAK)",
+              ".tb-group[hidden] { display: none; }" in map_text,
+              "ATAK picker still shows on Light/Dark/Topo")
+        # Item 49 (2026-12-03): no street names — the vector
+        # style drew roads as lines only, with no road label
+        # layer, and the opaque ATAK raster covered the vector
+        # labels underneath. A line-placed symbol layer names
+        # the streets on Light/Dark, and a second one sits on
+        # top of the ATAK raster. The Protomaps roads layer
+        # carries a `name` property (verified against the
+        # served conus.pmtiles z14 tile over Braintree).
+        check("street names render: roads-label symbol layer in the vector style",
+              'roadsLabelLayer(p, "roads-label")' in map_text
+              and '"symbol-placement": "line"' in map_text
+              and '"text-field": ["get", "name"]' in map_text
+              and '"minzoom": 12' in map_text,
+              "no street-name label layer in the vector style")
+        check("street names render above the ATAK raster",
+              '"roads-label-top"' in map_text
+              and 'roadsLabelLayer(PALETTES[currentVectorKey]' in map_text,
+              "ATAK raster covers the street names")
+        check("street-name label colours follow the palette on Light/Dark swaps",
+              'setPaintProperty("roads-label", "text-color"' in map_text
+              and 'setPaintProperty("roads-label-top", "text-color"' in map_text,
+              "street-name labels keep stale colours on palette swap")
         # Map Home link navigates in the same tab (2026-11-24):
         # hub-internal links never open a new tab.
         check("map Home link navigates in the same tab",
@@ -5024,6 +5066,26 @@ CREATE VIRTUAL TABLE addresses_fts USING fts5(
         check("print CSS hides the slide-out for map print",
               "@media print" in _map and "#side-panel" in _map,
               "print CSS does not hide the slide-out")
+        # Item 47 (2026-12-02): the slide-out used to overlay the
+        # right 340px of the map with no minimise. Now it docks
+        # (the map gives up the panel width), collapses to a slim
+        # side tab when closed, and has a minimise button inside.
+        check("slide-out docks when open (map gives up the panel width)",
+              "body.panel-open #map" in _map
+              and "right: 340px" in _map
+              and "map.resize()" in _map,
+              "panel still overlays the map")
+        check("closed slide-out collapses to a visible side tab",
+              'id="side-tab"' in _map
+              and "sideTab" in _map,
+              "no side tab when the panel is closed")
+        check("panel has a minimise button inside it",
+              'id="side-minimize"' in _map
+              and "sideMinimize" in _map,
+              "no minimise button in the panel")
+        check("side tab is hidden when printing",
+              ".maplibregl-ctrl-attrib, #side-tab," in _map,
+              "side tab prints")
 
         # 50. Drawing improvements (2026-11-28, item 23):
         # measurements, shape editing, notes, import/export.

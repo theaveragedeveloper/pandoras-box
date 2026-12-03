@@ -124,6 +124,11 @@
     display: inline-flex; align-items: center; gap: 6px;
     pointer-events: auto;
   }
+  /* The [hidden] attribute loses to any display declaration
+     (item 46): .tb-group sets display:inline-flex, so the
+     ATAK picker stayed visible on Light/Dark/Topo even while
+     hidden. Restore hiding for a hidden group. */
+  .tb-group[hidden] { display: none; }
   #map-look, #trex-layer {
     padding: 8px 6px; cursor: pointer; pointer-events: auto;
   }
@@ -184,6 +189,41 @@
     pointer-events: auto;
   }
   #side-panel.open { transform: translateX(0); }
+  /* -- docked panel (2026-12-02, item 47) ---------------------- */
+  /* The slide-out used to overlay the right 340px of the map,
+     covering whatever was there, with no way to minimise it
+     except the toolbar button. Now it docks: when open, the map
+     gives up the panel's width (and the HUD moves left with
+     it), so the panel never covers map content; when closed,
+     the panel collapses to a slim tab on the right edge.
+     On narrow screens the panel still overlays (full width),
+     but the minimise button still works. */
+  #side-tab {
+    position: absolute; top: 50%; right: 0; z-index: 4;
+    transform: translateY(-50%);
+    width: 26px; height: 110px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--panel); color: var(--muted);
+    border: 1px solid var(--line); border-right: none;
+    border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+    cursor: pointer; pointer-events: auto;
+    font: 600 12px/1 var(--mono);
+    writing-mode: vertical-rl; letter-spacing: 2px;
+    box-shadow: var(--shadow-menu);
+    transition: color var(--dur-normal) var(--ease-standard), border-color var(--dur-normal) var(--ease-standard);
+  }
+  #side-tab:hover { color: var(--accent); border-color: var(--accent); }
+  body.panel-open #side-tab { display: none; }
+  #side-minimize {
+    flex: none; background: none; border: none; color: var(--muted);
+    cursor: pointer; padding: 8px 4px;
+    font: 600 14px/1 var(--mono);
+  }
+  #side-minimize:hover { color: var(--accent); }
+  @media (min-width: 681px) {
+    body.panel-open #map { right: 340px; width: auto; }
+    body.panel-open #map-hud { right: 392px; }
+  }
   #side-tabs {
     display: flex; gap: 2px; padding: 6px 6px 0;
     border-bottom: 1px solid var(--tab-line);
@@ -447,7 +487,7 @@
       font: 700 16px/1.3 Inter, system-ui, sans-serif; color: #000;
     }
     /* Navigation chrome and interactive controls make no sense on paper. */
-    #map-hud, .maplibregl-ctrl-group, .maplibregl-ctrl-attrib,
+    #map-hud, .maplibregl-ctrl-group, .maplibregl-ctrl-attrib, #side-tab,
     #pins h3 button, #directions-panel h3 button, .pinrow .del,
     #directions label, #directions .dir-actions, #side-tabs { display: none !important; }
     /* The slide-out becomes a plain static block on paper (its
@@ -507,6 +547,7 @@
     <button type="button" role="tab" data-panel="aircraft" aria-selected="false">Aircraft</button>
     <button type="button" role="tab" data-panel="drones" aria-selected="false">Drones</button>
     <button type="button" role="tab" data-panel="directions-panel" aria-selected="false">Directions</button>
+    <button id="side-minimize" type="button" aria-label="Minimize panel" title="Minimize panel">&raquo;</button>
   </div>
 <div id="pins" class="side-page active">
   <h3>Pins <button id="clearpins">Clear all</button></h3>
@@ -593,6 +634,7 @@
   </div>
 </div>
 </div>
+<button id="side-tab" type="button" aria-expanded="false" aria-controls="side-panel" aria-label="Show panels">&laquo; Panels</button>
 <div id="map"></div>
 <div id="map-hud">
   <div id="toolbar">
@@ -651,6 +693,7 @@
   if (readiness) {
     document.getElementById("map-hud").hidden = true;
     document.getElementById("side-panel").hidden = true;
+    document.getElementById("side-tab").hidden = true;
   }
   function printView(view) {
     document.body.dataset.print = view;
@@ -768,6 +811,28 @@
     };
   }
 
+  // Street names (item 49, 2026-12-03): the vector style drew
+  // roads as lines only, so no street name ever rendered. One
+  // symbol layer, line-placed so the name follows the road, for
+  // named highways and major/minor roads (rail lines and paths
+  // are not streets). minzoom 12: names appear when zoomed into
+  // streets, not at whole-US zoom. The Protomaps roads layer
+  // carries a `name` property — verified against the served
+  // conus.pmtiles z14 tile over Braintree (178 of 197 roads
+  // named, kinds highway / major_road / minor_road).
+  function roadsLabelLayer(p, id) {
+    return { "id": id, "type": "symbol", "source": "protomaps",
+      "source-layer": "roads", "minzoom": 12,
+      "filter": ["all", ["has", "name"],
+                 ["match", ["get", "kind"], ["highway", "major_road", "minor_road"], true, false]],
+      "layout": { "text-field": ["get", "name"],
+                  "text-font": ["Noto Sans Regular"],
+                  "text-size": 11,
+                  "symbol-placement": "line" },
+      "paint": { "text-color": p.label,
+                 "text-halo-color": p.halo, "text-halo-width": 1 } };
+  }
+
   function layersFor(p) {
     return [
       { "id": "background", "type": "background",
@@ -796,6 +861,7 @@
         "source-layer": "boundaries",
         "paint": { "line-color": p.boundary, "line-width": 1,
                    "line-dasharray": [4, 2] } },
+      roadsLabelLayer(p, "roads-label"),
       { "id": "places", "type": "symbol", "source": "protomaps",
         "source-layer": "places", "minzoom": 8,
         "filter": ["match", ["get", "kind"], ["locality", "region", "country"], true, false],
@@ -945,6 +1011,12 @@
     style.name = "Pandora's Box Mk1 — ATAK";
     style.sources.trex = trexSource;
     style.layers.push({ "id": "trex", "type": "raster", "source": "trex" });
+    // Item 49 (2026-12-03): street names above the tactical
+    // raster — the opaque raster covers the vector roads-label
+    // underneath, so a second label layer sits on top of it.
+    // Same source, filter and paint as roads-label; the id must
+    // differ because layer ids are unique.
+    style.layers.push(roadsLabelLayer(PALETTES[currentVectorKey] || PALETTES.dark, "roads-label-top"));
     return style;
   }
 
@@ -1055,13 +1127,23 @@
     map.setPaintProperty("boundaries", "line-color", p.boundary);
     map.setPaintProperty("places", "text-color", p.label);
     map.setPaintProperty("places", "text-halo-color", p.halo);
+    // Item 49: street-name labels follow the palette too. The
+    // ATAK top layer only exists in the trex style, so guard it.
+    map.setPaintProperty("roads-label", "text-color", p.label);
+    map.setPaintProperty("roads-label", "text-halo-color", p.halo);
+    if (map.getLayer("roads-label-top")) {
+      map.setPaintProperty("roads-label-top", "text-color", p.label);
+      map.setPaintProperty("roads-label-top", "text-halo-color", p.halo);
+    }
     return true;
   }
   // -- zoom limits + status --------------------------------------------
-  // The map can never show a black or blurry void: ATAK is clamped
-  // to its layer's zoom range, Topo cannot zoom past its sharp
-  // tiles (12), and the vector styles are free. The status line
-  // says the zoom and what the active layer covers.
+  // The map can never show a black or blurry void: Topo cannot
+  // zoom past its sharp tiles (12), and the vector styles are
+  // free. ATAK is free too (item 48) — the vector street map
+  // sits under the raster, so outside the ATAK layer's range
+  // the raster simply does not draw. The status line says the
+  // zoom and what the active layer covers.
   function trexZoomRange() {
     var layer = trexLayer;
     return {
@@ -1076,14 +1158,14 @@
     return Math.max(r.min, Math.min(z, r.max));
   }
   function applyZoomLimits() {
-    if (currentStyle === "trex") {
-      var r = trexZoomRange();
-      map.setMinZoom(r.min);
-      map.setMaxZoom(r.max);
-    } else if (currentStyle === "topo") {
+    if (currentStyle === "topo") {
       map.setMinZoom(0);
       map.setMaxZoom(TOPO_MAX_ZOOM);
     } else {
+      // ATAK is free like the vector styles (item 48): the
+      // vector street map under the raster fills in outside
+      // the ATAK layer's range, so clamping would only stop
+      // the owner zooming out to a wider view or in past z15.
       map.setMinZoom(0);
       map.setMaxZoom(22);
     }
@@ -1264,6 +1346,8 @@
   // replaces them.
   var sidePanel = document.getElementById("side-panel");
   var panelsToggle = document.getElementById("panels-toggle");
+  var sideTab = document.getElementById("side-tab");
+  var sideMinimize = document.getElementById("side-minimize");
   var sideTabs = Array.prototype.slice.call(
     document.querySelectorAll('#side-tabs [data-panel]'));
   var sidePages = {
@@ -1289,16 +1373,24 @@
   function openSidePanel(name) {
     if (name) showPanel(name);
     sidePanel.classList.add("open");
+    document.body.classList.add("panel-open");
     panelsToggle.setAttribute("aria-expanded", "true");
+    if (sideTab) sideTab.setAttribute("aria-expanded", "true");
+    if (typeof map !== "undefined" && map) map.resize();
   }
   function closeSidePanel() {
     sidePanel.classList.remove("open");
+    document.body.classList.remove("panel-open");
     panelsToggle.setAttribute("aria-expanded", "false");
+    if (sideTab) sideTab.setAttribute("aria-expanded", "false");
+    if (typeof map !== "undefined" && map) map.resize();
   }
   panelsToggle.addEventListener("click", function () {
     if (sidePanel.classList.contains("open")) closeSidePanel();
     else openSidePanel();
   });
+  if (sideTab) sideTab.addEventListener("click", function () { openSidePanel(); });
+  if (sideMinimize) sideMinimize.addEventListener("click", function () { closeSidePanel(); });
   sideTabs.forEach(function (tab) {
     tab.addEventListener("click", function () { showPanel(tab.dataset.panel); });
   });
